@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Keypair } from '@stellar/stellar-sdk';
+import { openStore, upsertEntries } from './store.js';
+import type { DirectoryEntry } from './verify.js';
+
+function entry(verified: boolean): DirectoryEntry {
+  return {
+    address: Keypair.random().publicKey(),
+    domain: 'example.com',
+    orgName: 'Example Ltd',
+    tomlUrl: 'https://example.com/.well-known/stellar.toml',
+    homeDomain: verified ? 'example.com' : 'attacker.example',
+    checkedAt: '2026-12-06T00:00:00.000Z',
+    verified,
+  };
+}
+
+test('store writes one event per newly verified address and none on re-runs', () => {
+  const db = openStore(':memory:');
+  const events = () => db.prepare('SELECT address, kind FROM events ORDER BY id').all().map((r) => ({ ...r }));
+  const [a, b, unverified] = [entry(true), entry(true), entry(false)];
+
+  upsertEntries(db, [a, b, unverified], 'seeded');
+  assert.deepEqual(events(), [
+    { address: a.address, kind: 'seeded' },
+    { address: b.address, kind: 'seeded' },
+  ]);
+  assert.equal((db.prepare('SELECT count(*) AS n FROM payees').get() as { n: number }).n, 3);
+
+  const later = '2026-12-07T00:00:00.000Z';
+  upsertEntries(db, [a, b, unverified].map((e) => ({ ...e, checkedAt: later })), 'added');
+  assert.equal(events().length, 2);
+  const row = db.prepare('SELECT checked_at, proof FROM payees WHERE address = ?').get(a.address) as {
+    checked_at: string;
+    proof: string;
+  };
+  assert.equal(row.checked_at, later);
+  assert.deepEqual(JSON.parse(row.proof), { toml_url: a.tomlUrl, home_domain: 'example.com', checked_at: later });
+
+  upsertEntries(db, [{ ...unverified, homeDomain: 'example.com', verified: true }], 'added');
+  assert.equal(events().length, 3);
+  assert.deepEqual(events().at(-1), { address: unverified.address, kind: 'added' });
+  db.close();
+});
+
+test('an unverified listing on another domain does not replace a verified row', () => {
+  const db = openStore(':memory:');
+  const a = entry(true);
+  upsertEntries(db, [a], 'seeded');
+  upsertEntries(db, [{ ...a, domain: 'other.example', homeDomain: 'example.com', verified: false }], 'added');
+  const row = db.prepare('SELECT domain, verified FROM payees WHERE address = ?').get(a.address);
+  assert.deepEqual({ ...row }, { domain: 'example.com', verified: 1 });
+  db.close();
+});
