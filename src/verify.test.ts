@@ -54,3 +54,37 @@ test('verified only when the toml lists the address AND home_domain points back'
     server.close();
   }
 });
+
+test('a Horizon error for one address marks that entry checkError instead of failing the domain', async () => {
+  const [ok, flaky] = [1, 2].map(() => Keypair.random().publicKey());
+  let domain = '';
+
+  const server = createServer((req, res) => {
+    if (req.url === '/.well-known/stellar.toml') {
+      res.setHeader('content-type', 'text/plain');
+      res.end(`ACCOUNTS = ["${ok}", "${flaky}"]\n`);
+      return;
+    }
+    res.setHeader('content-type', 'application/json');
+    if (req.url === `/accounts/${ok}`) {
+      res.end(JSON.stringify({ id: ok, account_id: ok, sequence: '1', home_domain: domain }));
+      return;
+    }
+    res.statusCode = 500;
+    res.end(JSON.stringify({ status: 500, title: 'Internal Server Error' }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  domain = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  try {
+    const entries = await verifyDomain(domain, { horizonUrl: `http://${domain}`, allowHttp: true, timeoutMs: 500 });
+    const by = Object.fromEntries(entries.map((e) => [e.address, e]));
+    assert.equal(by[ok]?.verified, true);
+    assert.equal(by[ok]?.checkError, undefined);
+    assert.equal(by[flaky]?.verified, false);
+    assert.ok(by[flaky]?.checkError);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
