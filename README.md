@@ -32,3 +32,15 @@ Export the verified entries with their proof:
 ```sh
 node dist/export.js > evidence/directory.json
 ```
+
+## API
+
+Run the HTTP server (REST API, lookup page at `/`, static files at `/static/*`). It listens on `HOST:PORT` (default `127.0.0.1:8080`) and reads `PAYEECHECK_DB`, `HORIZON_URL`, `NETWORK_PASSPHRASE`, `PAYEECHECK_DOMAIN` and `SEP10_SIGNING_SECRET` (without it, `/v1/register/*` returns 503):
+
+```sh
+npm start
+curl 'http://127.0.0.1:8080/v1/check?recipient=G...'
+curl -X POST -H 'content-type: text/csv' --data-binary @evidence/payout-3rows.csv http://127.0.0.1:8080/v1/check/batch
+```
+
+Every endpoint, with curl examples and the reason codes, is documented at `/docs` ([public/docs.html](public/docs.html)). The OpenAPI spec is at `/openapi.json`.

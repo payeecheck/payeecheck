@@ -1,0 +1,305 @@
+import assert from 'node:assert/strict';
+import { request } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { DatabaseSync } from 'node:sqlite';
+import { test, type TestContext } from 'node:test';
+import { Keypair, Networks, Transaction } from '@stellar/stellar-sdk';
+import type { CheckResult } from './check.js';
+import { createServer, isPrivateAddress, type ServerDeps } from './server.js';
+import { openStore, upsertEntries } from './store.js';
+
+const NOW = new Date('2026-12-07T12:00:00.000Z');
+const networkPassphrase = Networks.TESTNET;
+const PUBLIC_IP = async () => [{ address: '93.184.216.34' }];
+
+async function start(t: TestContext, deps: Partial<ServerDeps> = {}) {
+  const db = deps.db ?? openStore(':memory:');
+  const server = createServer({ db, now: () => NOW, poisoningFor: async () => () => null, ...deps });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const post = (path: string, body: unknown, type = 'application/json') =>
+    fetch(base + path, {
+      method: 'POST',
+      headers: { 'content-type': type },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    });
+  return { base, db, post };
+}
+
+function seed(db: DatabaseSync, domain = 'circle.com', orgName = 'Circle'): string {
+  const address = Keypair.random().publicKey();
+  upsertEntries(
+    db,
+    [
+      {
+        address,
+        domain,
+        orgName,
+        tomlUrl: `https://${domain}/.well-known/stellar.toml`,
+        homeDomain: domain,
+        checkedAt: '2026-10-01T00:00:00.000Z',
+        verified: true,
+      },
+    ],
+    'seeded',
+  );
+  return address;
+}
+
+function rawGet(base: string, path: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    request(base + '/', { path }, (res) => {
+      res.resume();
+      resolve(res.statusCode!);
+    })
+      .on('error', reject)
+      .end();
+  });
+}
+
+function sign(xdr: string, signer: Keypair): string {
+  const tx = new Transaction(xdr, networkPassphrase);
+  tx.sign(signer);
+  return tx.toXDR();
+}
+
+function registerServer(lookupHost: ServerDeps['lookupHost'], txt: Record<string, string[][]> = {}) {
+  const dnsCalls: string[] = [];
+  return {
+    dnsCalls,
+    deps: {
+      sep10Keypair: Keypair.random(),
+      homeDomain: 'payeecheck.test',
+      networkPassphrase,
+      lookupHost,
+      proofDeps: {
+        timeoutMs: 500,
+        resolveTxt: async (host: string) => {
+          dnsCalls.push(host);
+          if (!txt[host]) throw Object.assign(new Error(`ENOTFOUND ${host}`), { code: 'ENOTFOUND' });
+          return txt[host];
+        },
+      },
+    } satisfies Partial<ServerDeps>,
+  };
+}
+
+const attr = (html: string, name: string) => html.match(new RegExp(`${name}="([^"]*)"`))?.[1];
+
+test('1 GET /healthz returns 200 {ok:true}', async (t) => {
+  const { base } = await start(t);
+  const res = await fetch(`${base}/healthz`);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true });
+});
+
+test('2 GET /v1/check for a verified address returns org and domain; missing recipient is 400', async (t) => {
+  const { base, db } = await start(t);
+  const address = seed(db);
+  const res = await fetch(`${base}/v1/check?recipient=${address}`);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as CheckResult;
+  assert.equal(body.status, 'verified');
+  assert.equal(body.org_name, 'Circle');
+  assert.equal(body.domain, 'circle.com');
+  assert.equal(res.headers.get('access-control-allow-origin'), '*');
+
+  const missing = await fetch(`${base}/v1/check`);
+  assert.equal(missing.status, 400);
+  assert.equal(((await missing.json()) as { error: { code: string } }).error.code, 'bad_request');
+});
+
+test('3 POST /v1/check/batch JSON: 3 rows -> 3 results in order, sender history fetched once', async (t) => {
+  let fetches = 0;
+  const { db, post } = await start(t, {
+    poisoningFor: async () => {
+      fetches++;
+      return () => null;
+    },
+  });
+  const verified = seed(db);
+  const unknown = Keypair.random().publicKey();
+  const res = await post('/v1/check/batch', {
+    sender: Keypair.random().publicKey(),
+    recipients: [unknown, { recipient: verified, expected_domain: 'evil.example' }, 'not-an-address'],
+  });
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as CheckResult[];
+  assert.deepEqual(
+    body.map((r) => [r.recipient, r.reasons.map((x) => x.code)]),
+    [
+      [unknown, ['unknown']],
+      [verified, ['domain_mismatch']],
+      ['not-an-address', ['invalid']],
+    ],
+  );
+  assert.equal(fetches, 1);
+});
+
+test('4 POST /v1/check/batch CSV: 3 rows -> 3 results', async (t) => {
+  const { db, post } = await start(t);
+  const a = seed(db);
+  const b = seed(db, 'stellar.org', 'SDF');
+  const c = Keypair.random().publicKey();
+  const res = await post('/v1/check/batch', `recipient,expected_domain\r\n${a},circle.com\r\n${b}\r\n"${c}",\r\n`, 'text/csv');
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as CheckResult[];
+  assert.deepEqual(
+    body.map((r) => [r.recipient, r.status]),
+    [
+      [a, 'verified'],
+      [b, 'verified'],
+      [c, 'warning'],
+    ],
+  );
+});
+
+test('5 batch with 1001 rows or a body over 1 MB is rejected with 413', async (t) => {
+  const { post } = await start(t);
+  const rows = Array.from({ length: 1001 }, () => Keypair.random().publicKey());
+  const res = await post('/v1/check/batch', { recipients: rows });
+  assert.equal(res.status, 413);
+  assert.equal(((await res.json()) as { error: { code: string } }).error.code, 'too_many_rows');
+
+  const huge = await post('/v1/check/batch', 'x'.repeat(1_048_577), 'text/csv');
+  assert.equal(huge.status, 413);
+});
+
+test('6 lookup page data-status/data-reasons match the API for verified, lookalike and unknown', async (t) => {
+  const victim = Keypair.random().publicKey();
+  const known = Keypair.random().publicKey();
+  const attacker = Keypair.random().publicKey();
+  const { base, db } = await start(t, {
+    poisoningFor: async (sender) => (recipient) =>
+      sender === victim && recipient === attacker ? { code: 'lookalike', similar_to: known, tiny_inbound_tx: 'abc123' } : null,
+  });
+  const verified = seed(db);
+
+  for (const address of [verified, attacker, Keypair.random().publicKey()]) {
+    const qs = `sender=${victim}`;
+    const api = (await (await fetch(`${base}/v1/check?recipient=${address}&${qs}`)).json()) as CheckResult;
+    const page = await fetch(`${base}/?address=${address}&${qs}`);
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.equal(attr(html, 'data-status'), api.status);
+    assert.equal(attr(html, 'data-reasons'), api.reasons.map((r) => r.code).join(','));
+    assert.match(html, /role="status"/);
+  }
+  const lookalike = await (await fetch(`${base}/?address=${attacker}&sender=${victim}`)).text();
+  assert.equal(attr(lookalike, 'data-reasons'), 'unknown,lookalike');
+  assert.ok(lookalike.includes(known));
+});
+
+test('7 lookup page escapes a hostile address param', async (t) => {
+  const { base } = await start(t);
+  const hostile = '"><script>alert(1)</script><img src=x onerror=alert(2)>';
+  const html = await (await fetch(`${base}/?address=${encodeURIComponent(hostile)}`)).text();
+  assert.ok(!html.includes('<script>alert(1)'));
+  assert.ok(!html.includes('<img src=x'));
+  assert.ok(html.includes('&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.equal(attr(html, 'data-status'), 'warning');
+  assert.equal(attr(html, 'data-reasons'), 'invalid');
+});
+
+test('8 register e2e: challenge -> sign -> verify with DNS TXT proof -> check returns verified', async (t) => {
+  const client = Keypair.random();
+  const domain = 'demo-biz.example';
+  const { deps } = registerServer(PUBLIC_IP, { [domain]: [[`payeecheck-verification=${client.publicKey()}`]] });
+  const { base, post } = await start(t, deps);
+
+  const challenge = await post('/v1/register/challenge', { account: client.publicKey(), domain });
+  assert.equal(challenge.status, 200);
+  const { transaction, network_passphrase } = (await challenge.json()) as { transaction: string; network_passphrase: string };
+  assert.equal(network_passphrase, networkPassphrase);
+
+  const verify = await post('/v1/register/verify', { transaction: sign(transaction, client), domain });
+  assert.equal(verify.status, 200);
+  const entry = (await verify.json()) as { address: string; domain: string; event: string; proof: { method: string } };
+  assert.equal(entry.address, client.publicKey());
+  assert.equal(entry.proof.method, 'dns_txt');
+  assert.equal(entry.event, 'added');
+
+  const checked = (await (await fetch(`${base}/v1/check?recipient=${client.publicKey()}`)).json()) as CheckResult;
+  assert.equal(checked.status, 'verified');
+  assert.equal(checked.domain, domain);
+
+  const directory = (await (await fetch(`${base}/v1/directory`)).json()) as { address: string; proof: { method: string } }[];
+  assert.equal(directory.find((d) => d.address === client.publicKey())?.proof.method, 'dns_txt');
+});
+
+test('9 register for a domain resolving to 10.0.0.1 -> 422 before any proof lookup', async (t) => {
+  const client = Keypair.random();
+  const domain = 'rebind.example';
+  const reg = registerServer(async () => [{ address: '203.0.113.9' }, { address: '10.0.0.1' }], {
+    [domain]: [[`payeecheck-verification=${client.publicKey()}`]],
+  });
+  const { db, post } = await start(t, reg.deps);
+  const { transaction } = (await (await post('/v1/register/challenge', { account: client.publicKey(), domain })).json()) as {
+    transaction: string;
+  };
+  const res = await post('/v1/register/verify', { transaction: sign(transaction, client), domain });
+  assert.equal(res.status, 422);
+  assert.equal(((await res.json()) as { error: { code: string } }).error.code, 'private_address');
+  assert.deepEqual(reg.dnsCalls, []);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM payees').get()!.n, 0);
+
+  for (const ip of ['127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.1', '169.254.169.254', '100.64.0.1', '::1', 'fe80::1', 'fd00::1', '::ffff:10.0.0.1']) {
+    assert.equal(isPrivateAddress(ip), true, ip);
+  }
+  for (const ip of ['93.184.216.34', '8.8.8.8', '2606:4700::1111', '::ffff:8.8.8.8']) assert.equal(isPrivateAddress(ip), false, ip);
+});
+
+test('10 register with a challenge signed by another key -> 401', async (t) => {
+  const client = Keypair.random();
+  const { deps } = registerServer(PUBLIC_IP);
+  const { post } = await start(t, deps);
+  const { transaction } = (await (await post('/v1/register/challenge', { account: client.publicKey(), domain: 'x.example' })).json()) as {
+    transaction: string;
+  };
+  const res = await post('/v1/register/verify', { transaction: sign(transaction, Keypair.random()), domain: 'x.example' });
+  assert.equal(res.status, 401);
+  assert.equal(((await res.json()) as { error: { code: string } }).error.code, 'bad_signature');
+});
+
+test('11 rate limit: 11th register call in a minute -> 429; registration without a key -> 503', async (t) => {
+  const { post } = await start(t);
+  const statuses: number[] = [];
+  for (let i = 0; i < 11; i++) statuses.push((await post('/v1/register/challenge', {})).status);
+  assert.deepEqual(statuses.slice(0, 10), Array(10).fill(503));
+  assert.equal(statuses[10], 429);
+});
+
+test('12 /static serves public files and refuses path traversal', async (t) => {
+  const { base } = await start(t);
+  const docs = await fetch(`${base}/static/docs.html`);
+  assert.equal(docs.status, 200);
+  assert.match(docs.headers.get('content-type')!, /text\/html/);
+  for (const path of ['/static/..%2f..%2fpackage.json', '/static/%2e%2e/%2e%2e/package.json', '/static/../../package.json', '/static/%00']) {
+    assert.equal(await rawGet(base, path), 404, path);
+  }
+});
+
+test('13 CORS preflight on /v1/check and /v1/check/batch', async (t) => {
+  const { base } = await start(t);
+  for (const path of ['/v1/check', '/v1/check/batch']) {
+    const res = await fetch(base + path, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://wallet.example', 'access-control-request-method': 'POST' },
+    });
+    assert.equal(res.status, 204);
+    assert.equal(res.headers.get('access-control-allow-origin'), '*');
+    assert.match(res.headers.get('access-control-allow-methods')!, /POST/);
+  }
+});
+
+test('14 /docs and /openapi.json are served', async (t) => {
+  const { base } = await start(t);
+  assert.equal((await fetch(`${base}/docs`)).status, 200);
+  const spec = (await (await fetch(`${base}/openapi.json`)).json()) as { openapi: string; paths: Record<string, unknown> };
+  assert.equal(spec.openapi, '3.1.0');
+  assert.ok(spec.paths['/v1/check/batch']);
+});
