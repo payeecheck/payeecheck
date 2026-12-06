@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { logger } from './logger.js';
 import { openStore, upsertEntries } from './store.js';
 import { verifyDomain, type DirectoryEntry } from './verify.js';
+
+const log = logger.child({ component: 'crawl' });
 
 // Checks each domain (argv, or seed-domains.txt when none given) against public Horizon, one at a
 // time, and writes the entries to PAYEECHECK_DB. A domain that fails is skipped, not retried.
@@ -25,13 +28,22 @@ for (const domain of domains) {
     if (db) upsertEntries(db, found, kind);
     entries.push(...found);
   } catch (e) {
-    console.error(`skip ${domain}: ${e instanceof Error ? e.message : e}`);
+    log.warn({ event: 'crawl.domain_skipped', domain, err: e }, 'domain skipped');
   }
 }
 db?.close();
 
 const verified = entries.filter((e) => e.verified);
-if (dryRun) console.log(JSON.stringify(entries, null, 2));
-console.error(
-  `${entries.length} listed, ${verified.length} verified, ${new Set(verified.map((e) => e.domain)).size} domains with a verified address`,
+if (dryRun) process.stdout.write(JSON.stringify(entries, null, 2) + '\n');
+log.info(
+  {
+    event: 'crawl.completed',
+    dry_run: dryRun,
+    kind: db ? kind : null,
+    domain_count: domains.length,
+    listed: entries.length,
+    verified: verified.length,
+    verified_domain_count: new Set(verified.map((e) => e.domain)).size,
+  },
+  'crawl completed',
 );
