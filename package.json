@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc",
     "test": "LOG_LEVEL=silent node --test \"dist/*.test.js\"",
-    "lint:no-console": "! grep -rn --include='*.ts' --exclude=crawl.ts 'console\\.' src"
+    "lint:no-console": "! grep -rn --include='*.ts' 'console\\.' src"
   },
   "devDependencies": {
     "@types/node": "24.19.4",

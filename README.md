@@ -3,7 +3,7 @@ Payee verification layer for stablecoin payments on Stellar
 
 ## Stack
 
-Node.js 24 and TypeScript, compiled with `tsc`. The directory lives in a single SQLite file through the built-in `node:sqlite`, and tests use `node:test`. The only runtime dependency is `@stellar/stellar-sdk`.
+Node.js 24 and TypeScript, compiled with `tsc`. The directory lives in a single SQLite file through the built-in `node:sqlite`, and tests use `node:test`. Runtime dependencies are `@stellar/stellar-sdk` and `pino` for logging (see [docs/logging.md](docs/logging.md)).
 
 ## Development
 

@@ -5,4 +5,4 @@ const rows = db
   .prepare('SELECT address, domain, org_name, proof FROM payees WHERE verified = 1 ORDER BY domain, address')
   .all() as { address: string; domain: string; org_name: string | null; proof: string }[];
 db.close();
-console.log(JSON.stringify(rows.map((r) => ({ ...r, proof: JSON.parse(r.proof) })), null, 2));
+process.stdout.write(JSON.stringify(rows.map((r) => ({ ...r, proof: JSON.parse(r.proof) })), null, 2) + '\n');
