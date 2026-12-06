@@ -1,0 +1,692 @@
+[
+  {
+    "address": "GBDTAQDRSX3QOEAQQKYWRGOTFE5FHQTLIH5YAF2HGUY3PBKRXWDKBLHN",
+    "domain": "afreum.com",
+    "org_name": "Afreum DAO",
+    "proof": {
+      "toml_url": "https://afreum.com/.well-known/stellar.toml",
+      "home_domain": "afreum.com",
+      "checked_at": "2026-12-06T17:07:34.148Z"
+    }
+  },
+  {
+    "address": "GBX6YI45VU7WNAAKA3RBFDR3I3UKNFHTJPQ5F6KOOKSGYIAM4TRQN54W",
+    "domain": "afreum.com",
+    "org_name": "Afreum DAO",
+    "proof": {
+      "toml_url": "https://afreum.com/.well-known/stellar.toml",
+      "home_domain": "afreum.com",
+      "checked_at": "2026-12-06T17:07:33.555Z"
+    }
+  },
+  {
+    "address": "GCJFH6HI5UPQVTUUOAS7JPOEPCQZCNGM63GWMBL6ULGUL4XUXRIXXIEQ",
+    "domain": "afreum.com",
+    "org_name": "Afreum DAO",
+    "proof": {
+      "toml_url": "https://afreum.com/.well-known/stellar.toml",
+      "home_domain": "afreum.com",
+      "checked_at": "2026-12-06T17:07:34.443Z"
+    }
+  },
+  {
+    "address": "GDNUVPUOMWOF2ML5FA5E4HQDX7EHV3VCJTLLTO563PUMZKMHJUJIJSYI",
+    "domain": "afreum.com",
+    "org_name": "Afreum DAO",
+    "proof": {
+      "toml_url": "https://afreum.com/.well-known/stellar.toml",
+      "home_domain": "afreum.com",
+      "checked_at": "2026-12-06T17:07:33.855Z"
+    }
+  },
+  {
+    "address": "GALLBRBQHAPW5FOVXXHYWR6J4ZDAQ35BMSNADYGBW25VOUHUYRZM4XIL",
+    "domain": "allbridge.io",
+    "org_name": "APY Foundation LTD",
+    "proof": {
+      "toml_url": "https://allbridge.io/.well-known/stellar.toml",
+      "home_domain": "allbridge.io",
+      "checked_at": "2026-12-06T17:08:01.922Z"
+    }
+  },
+  {
+    "address": "GA4TDPNUCZPTOHB3TKUYMDCRVATXKEADH7ZEYEBWJKQKE2UBFCYNBPEN",
+    "domain": "api.anclap.com",
+    "org_name": "Grupo Anchor S.A.",
+    "proof": {
+      "toml_url": "https://api.anclap.com/.well-known/stellar.toml",
+      "home_domain": "api.anclap.com",
+      "checked_at": "2026-12-06T17:07:48.843Z"
+    }
+  },
+  {
+    "address": "GCYE7C77EB5AWAA25R5XMWNI2EDOKTTFTTPZKM2SR5DI4B4WFD52DARS",
+    "domain": "api.anclap.com",
+    "org_name": "Grupo Anchor S.A.",
+    "proof": {
+      "toml_url": "https://api.anclap.com/.well-known/stellar.toml",
+      "home_domain": "api.anclap.com",
+      "checked_at": "2026-12-06T17:07:48.538Z"
+    }
+  },
+  {
+    "address": "GBBS25EGYQPGEZCGCFBKG4OAGFXU6DSOQBGTHELLJT3HZXZJ34HWS6XV",
+    "domain": "app.glodollar.org",
+    "org_name": "Glo Development Foundation, Inc",
+    "proof": {
+      "toml_url": "https://app.glodollar.org/.well-known/stellar.toml",
+      "home_domain": "app.glodollar.org",
+      "checked_at": "2026-12-06T17:07:46.394Z"
+    }
+  },
+  {
+    "address": "GAX5TXB5RYJNLBUR477PEXM4X75APK2PGMTN6KEFQSESGWFXEAKFSXJO",
+    "domain": "app.phoenix-hub.io",
+    "org_name": "Phoenix Protocol Group",
+    "proof": {
+      "toml_url": "https://app.phoenix-hub.io/.well-known/stellar.toml",
+      "home_domain": "app.phoenix-hub.io",
+      "checked_at": "2026-12-06T17:08:02.717Z"
+    }
+  },
+  {
+    "address": "GAVH5ZWACAY2PHPUG4FL3LHHJIYIHOFPSIUGM2KHK25CJWXHAV6QKDMN",
+    "domain": "assets.fxdao.io",
+    "org_name": "FxDAO LLC",
+    "proof": {
+      "toml_url": "https://assets.fxdao.io/.well-known/stellar.toml",
+      "home_domain": "assets.fxdao.io",
+      "checked_at": "2026-12-06T17:08:00.004Z"
+    }
+  },
+  {
+    "address": "GDC7X2MXTYSAKUUGAIQ7J7RPEIM7GXSAIWFYWWH4GLNFECQVJJLB2EEU",
+    "domain": "audd.digital",
+    "org_name": "AUDC PTY LTD",
+    "proof": {
+      "toml_url": "https://audd.digital/.well-known/stellar.toml",
+      "home_domain": "audd.digital",
+      "checked_at": "2026-12-06T17:07:47.260Z"
+    }
+  },
+  {
+    "address": "GD5J6HLF5666X4AZLTFTXLY46J5SW7EXRKBLEYPJP33S33MXZGV6CWFN",
+    "domain": "bitbondsto.com",
+    "org_name": "Bitbond Finance GmbH",
+    "proof": {
+      "toml_url": "https://bitbondsto.com/.well-known/stellar.toml",
+      "home_domain": "bitbondsto.com",
+      "checked_at": "2026-12-06T17:07:58.733Z"
+    }
+  },
+  {
+    "address": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "domain": "circle.com",
+    "org_name": "Circle Internet Financial, LLC",
+    "proof": {
+      "toml_url": "https://circle.com/.well-known/stellar.toml",
+      "home_domain": "circle.com",
+      "checked_at": "2026-12-06T17:07:08.747Z"
+    }
+  },
+  {
+    "address": "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2",
+    "domain": "circle.com",
+    "org_name": "Circle Internet Financial, LLC",
+    "proof": {
+      "toml_url": "https://circle.com/.well-known/stellar.toml",
+      "home_domain": "circle.com",
+      "checked_at": "2026-12-06T17:07:09.355Z"
+    }
+  },
+  {
+    "address": "GDYSPBVZHPQTYMGSYNOHRZQNLB3ZWFVQ2F7EP7YBOLRGD42XIC3QUX5G",
+    "domain": "clpx.finance",
+    "org_name": "CLPX S.A.",
+    "proof": {
+      "toml_url": "https://clpx.finance/.well-known/stellar.toml",
+      "home_domain": "clpx.finance",
+      "checked_at": "2026-12-06T17:07:52.688Z"
+    }
+  },
+  {
+    "address": "GAWODAROMJ33V5YDFY3NPYTHVYQG7MJXVJ2ND3AOGIHYRWINES6ACCPD",
+    "domain": "cowrie.exchange",
+    "org_name": "Cowrie Integrated Systems",
+    "proof": {
+      "toml_url": "https://cowrie.exchange/.well-known/stellar.toml",
+      "home_domain": "cowrie.exchange",
+      "checked_at": "2026-12-06T17:07:22.513Z"
+    }
+  },
+  {
+    "address": "GCRYUGD5NVARGXT56XEZI5CIFCQETYHAPQQTHO2O3IQZTHDH4LATMYWC",
+    "domain": "etherfuse.com",
+    "org_name": "Etherfuse",
+    "proof": {
+      "toml_url": "https://etherfuse.com/.well-known/stellar.toml",
+      "home_domain": "etherfuse.com",
+      "checked_at": "2026-12-06T17:07:35.670Z"
+    }
+  },
+  {
+    "address": "GACKZW62KSR37PEVRN6RUO2GKRONUZ5OHDUAEXJ3HFF3UN4RGDFEIIUU",
+    "domain": "fchain.io",
+    "org_name": "Muyu Network",
+    "proof": {
+      "toml_url": "https://fchain.io/.well-known/stellar.toml",
+      "home_domain": "fchain.io",
+      "checked_at": "2026-12-06T17:07:27.680Z"
+    }
+  },
+  {
+    "address": "GAZEX2USUBMMWFRZFS77VDJYXUFLXI4ZGFPWX6TBNZCSTEQWNLFZMXFF",
+    "domain": "fchain.io",
+    "org_name": "Muyu Network",
+    "proof": {
+      "toml_url": "https://fchain.io/.well-known/stellar.toml",
+      "home_domain": "fchain.io",
+      "checked_at": "2026-12-06T17:07:25.866Z"
+    }
+  },
+  {
+    "address": "GBCHK4TINAK6KXTD4BBWWKR5BI2OKJ7C7HYX55BJ5I4KHNQMTL5UXBCH",
+    "domain": "fchain.io",
+    "org_name": "Muyu Network",
+    "proof": {
+      "toml_url": "https://fchain.io/.well-known/stellar.toml",
+      "home_domain": "fchain.io",
+      "checked_at": "2026-12-06T17:07:26.776Z"
+    }
+  },
+  {
+    "address": "GBETHKBL5TCUTQ3JPDIYOZ5RDARTMHMEKIO2QZQ7IOZ4YC5XV3C2IKYU",
+    "domain": "fchain.io",
+    "org_name": "Muyu Network",
+    "proof": {
+      "toml_url": "https://fchain.io/.well-known/stellar.toml",
+      "home_domain": "fchain.io",
+      "checked_at": "2026-12-06T17:07:27.069Z"
+    }
+  },
+  {
+    "address": "GBXRPL45NPHCVMFFAYZVUVFFVKSIZ362ZXFP7I2ETNQ3QKZMFLPRDTD5",
+    "domain": "fchain.io",
+    "org_name": "Muyu Network",
+    "proof": {
+      "toml_url": "https://fchain.io/.well-known/stellar.toml",
+      "home_domain": "fchain.io",
+      "checked_at": "2026-12-06T17:07:27.974Z"
+    }
+  },
+  {
+    "address": "GCMS2VO5ANJCESJBZVC3INFSETS3K4UWMU47W7KSQ2BYASEQAN4NUSTM",
+    "domain": "fchain.io",
+    "org_name": "Muyu Network",
+    "proof": {
+      "toml_url": "https://fchain.io/.well-known/stellar.toml",
+      "home_domain": "fchain.io",
+      "checked_at": "2026-12-06T17:07:27.372Z"
+    }
+  },
+  {
+    "address": "GCNY5OXYSY4FKHOPT2SPOQZAOEIGXB5LBYW3HVU3OWSTQITS65M5RCNY",
+    "domain": "fchain.io",
+    "org_name": "Muyu Network",
+    "proof": {
+      "toml_url": "https://fchain.io/.well-known/stellar.toml",
+      "home_domain": "fchain.io",
+      "checked_at": "2026-12-06T17:07:26.159Z"
+    }
+  },
+  {
+    "address": "GCZBJ6KTNNGYFJUHM7JLIVPXCKF4244KGIULAFITYXE2NCSP2CW3CALL",
+    "domain": "fchain.io",
+    "org_name": "Muyu Network",
+    "proof": {
+      "toml_url": "https://fchain.io/.well-known/stellar.toml",
+      "home_domain": "fchain.io",
+      "checked_at": "2026-12-06T17:07:28.564Z"
+    }
+  },
+  {
+    "address": "GCGLKWJX5BPX2BOCOHYA6KUBZ67FR23DAHLG7VD3YRTGEYGZX57KUGFP",
+    "domain": "lobstr.co",
+    "org_name": "LOBSTR",
+    "proof": {
+      "toml_url": "https://lobstr.co/.well-known/stellar.toml",
+      "home_domain": "lobstr.co",
+      "checked_at": "2026-12-06T17:07:25.016Z"
+    }
+  },
+  {
+    "address": "GAT5LLUAOD7TB7CEDAAUW3BZTJK7YZV6CPAI6MIQFCKVMJ2OJWWHCOPR",
+    "domain": "mintx.co",
+    "org_name": "SecureLC Limited",
+    "proof": {
+      "toml_url": "https://mintx.co/.well-known/stellar.toml",
+      "home_domain": "mintx.co",
+      "checked_at": "2026-12-06T17:08:10.743Z"
+    }
+  },
+  {
+    "address": "GBC5ZGK6MQU3XG5Y72SXPA7P5R5NHYT2475SNEJB2U3EQ6J56QLVGOLD",
+    "domain": "mintx.co",
+    "org_name": "SecureLC Limited",
+    "proof": {
+      "toml_url": "https://mintx.co/.well-known/stellar.toml",
+      "home_domain": "mintx.co",
+      "checked_at": "2026-12-06T17:08:08.319Z"
+    }
+  },
+  {
+    "address": "GBIMVJJJOTAKJYWJIY5YEXDZ4QIWQZLRJ4BXVHKH6EXWQ3WAEYBTPLAT",
+    "domain": "mintx.co",
+    "org_name": "SecureLC Limited",
+    "proof": {
+      "toml_url": "https://mintx.co/.well-known/stellar.toml",
+      "home_domain": "mintx.co",
+      "checked_at": "2026-12-06T17:08:09.557Z"
+    }
+  },
+  {
+    "address": "GBMVEIE2FHHFXBOWSS3QQ2DKHVAQYRXWTWIOYH2QB2TOOMYCQNZAGCOP",
+    "domain": "mintx.co",
+    "org_name": "SecureLC Limited",
+    "proof": {
+      "toml_url": "https://mintx.co/.well-known/stellar.toml",
+      "home_domain": "mintx.co",
+      "checked_at": "2026-12-06T17:08:11.039Z"
+    }
+  },
+  {
+    "address": "GBUFGJH3XHG25FM3BZVFWKUAYTNF4MP7XVMQ7VL6EWWM2ZSHYW44ZINC",
+    "domain": "mintx.co",
+    "org_name": "SecureLC Limited",
+    "proof": {
+      "toml_url": "https://mintx.co/.well-known/stellar.toml",
+      "home_domain": "mintx.co",
+      "checked_at": "2026-12-06T17:08:11.330Z"
+    }
+  },
+  {
+    "address": "GBZVELEQD3WBN3R3VAG64HVBDOZ76ZL6QPLSFGKWPFED33Q3234NSLVR",
+    "domain": "mintx.co",
+    "org_name": "SecureLC Limited",
+    "proof": {
+      "toml_url": "https://mintx.co/.well-known/stellar.toml",
+      "home_domain": "mintx.co",
+      "checked_at": "2026-12-06T17:08:08.913Z"
+    }
+  },
+  {
+    "address": "GCJEMZNT4XAMSA2VM5YZO3HCCAJ67GXSLDVK6M4LULKO25YMGF5TIZIN",
+    "domain": "mintx.co",
+    "org_name": "SecureLC Limited",
+    "proof": {
+      "toml_url": "https://mintx.co/.well-known/stellar.toml",
+      "home_domain": "mintx.co",
+      "checked_at": "2026-12-06T17:08:11.627Z"
+    }
+  },
+  {
+    "address": "GCQ5ZYECTNYW6BZ47AZN6M5BXKV7ZZ24XPNHPSYZVUDVK7CIITOMPALL",
+    "domain": "mintx.co",
+    "org_name": "SecureLC Limited",
+    "proof": {
+      "toml_url": "https://mintx.co/.well-known/stellar.toml",
+      "home_domain": "mintx.co",
+      "checked_at": "2026-12-06T17:08:10.149Z"
+    }
+  },
+  {
+    "address": "GAQRF3UGHBT6JYQZ7YSUYCIYWAF4T2SAA5237Q5LIQYJOHHFAWDXZ7NM",
+    "domain": "mykobo.co",
+    "org_name": "MYKOBO",
+    "proof": {
+      "toml_url": "https://mykobo.co/.well-known/stellar.toml",
+      "home_domain": "mykobo.co",
+      "checked_at": "2026-12-06T17:07:20.823Z"
+    }
+  },
+  {
+    "address": "GCBNWTCCMC32UHZ5OCC2PNMFDGXRVPA7MFFBFFTCVW77SX5PMRB7Q4BY",
+    "domain": "mzar.co.za",
+    "org_name": "Mesh Trade South Africa (Pty) Ltd",
+    "proof": {
+      "toml_url": "https://mzar.co.za/.well-known/stellar.toml",
+      "home_domain": "mzar.co.za",
+      "checked_at": "2026-12-06T17:07:54.149Z"
+    }
+  },
+  {
+    "address": "GASBV6W7GGED66MXEVC7YZHTWWYMSVYEY35USF2HJZBLABLYIFQGXZY6",
+    "domain": "ngnc.online",
+    "org_name": "LINK.IO LTD.",
+    "proof": {
+      "toml_url": "https://ngnc.online/.well-known/stellar.toml",
+      "home_domain": "ngnc.online",
+      "checked_at": "2026-12-06T17:07:55.290Z"
+    }
+  },
+  {
+    "address": "GAJMPX5NBOG6TQFPQGRABJEEB2YE7RFRLUKJDZAZGAD5GFX4J7TADAZ6",
+    "domain": "ondo.finance",
+    "org_name": "Ondo Finance",
+    "proof": {
+      "toml_url": "https://ondo.finance/.well-known/stellar.toml",
+      "home_domain": "ondo.finance",
+      "checked_at": "2026-12-06T17:07:45.492Z"
+    }
+  },
+  {
+    "address": "GA7G44QLBUFKR36BWZN3ZC2IOFE4YAVU7DUOTFUKDDVMHG6VFA4SX4AJ",
+    "domain": "publicnode.org",
+    "org_name": "Public Node",
+    "proof": {
+      "toml_url": "https://publicnode.org/.well-known/stellar.toml",
+      "home_domain": "publicnode.org",
+      "checked_at": "2026-12-06T17:07:40.029Z"
+    }
+  },
+  {
+    "address": "GABUWARO3HUGOVU75R4M4YVYELFGOZNJAIE4PUDEJSPZJ5WKSZPNVELA",
+    "domain": "publicnode.org",
+    "org_name": "Public Node",
+    "proof": {
+      "toml_url": "https://publicnode.org/.well-known/stellar.toml",
+      "home_domain": "publicnode.org",
+      "checked_at": "2026-12-06T17:07:41.230Z"
+    }
+  },
+  {
+    "address": "GAWG6BRIFFHATM2WVJ4AVQFK2K3GY3U4E6BWGOZQOI37BANBFCVOLANS",
+    "domain": "publicnode.org",
+    "org_name": "Public Node",
+    "proof": {
+      "toml_url": "https://publicnode.org/.well-known/stellar.toml",
+      "home_domain": "publicnode.org",
+      "checked_at": "2026-12-06T17:07:41.524Z"
+    }
+  },
+  {
+    "address": "GBLJNN3AVZZPG2FYAYTYQKECNWTQYYUUY2KVFN2OUKZKBULXIXBZ4FCT",
+    "domain": "publicnode.org",
+    "org_name": "Public Node",
+    "proof": {
+      "toml_url": "https://publicnode.org/.well-known/stellar.toml",
+      "home_domain": "publicnode.org",
+      "checked_at": "2026-12-06T17:07:37.998Z"
+    }
+  },
+  {
+    "address": "GCIXVKNFPKWVMKJKVK2V4NK7D4TC6W3BUMXSIJ365QUAXWBRPPJXIR2Z",
+    "domain": "publicnode.org",
+    "org_name": "Public Node",
+    "proof": {
+      "toml_url": "https://publicnode.org/.well-known/stellar.toml",
+      "home_domain": "publicnode.org",
+      "checked_at": "2026-12-06T17:07:38.306Z"
+    }
+  },
+  {
+    "address": "GCVJ4Z6TI6Z2SOGENSPXDQ2U4RKH3CNQKYUHNSSPYFPNWTLGS6EBH7I2",
+    "domain": "publicnode.org",
+    "org_name": "Public Node",
+    "proof": {
+      "toml_url": "https://publicnode.org/.well-known/stellar.toml",
+      "home_domain": "publicnode.org",
+      "checked_at": "2026-12-06T17:07:37.701Z"
+    }
+  },
+  {
+    "address": "GCSAZVWXZKWS4XS223M5F54H2B6XPIIXZZGP7KEAIU6YSL5HDRGCI3DG",
+    "domain": "pubnet-sep.latamex.com",
+    "org_name": "Relay Tech Services Ltd",
+    "proof": {
+      "toml_url": "https://pubnet-sep.latamex.com/.well-known/stellar.toml",
+      "home_domain": "pubnet-sep.latamex.com",
+      "checked_at": "2026-12-06T17:07:49.573Z"
+    }
+  },
+  {
+    "address": "GB33VU2USCCL7G7ROQI2PCYH5VMW6SQC4SXLFI3C3XGVTUI2V3YBHSND",
+    "domain": "real8.org",
+    "org_name": "REAL8",
+    "proof": {
+      "toml_url": "https://real8.org/.well-known/stellar.toml",
+      "home_domain": "real8.org",
+      "checked_at": "2026-12-06T17:08:15.631Z"
+    }
+  },
+  {
+    "address": "GBHCHSR225PADYZBWOXBC5VSYBFY66L2DCFDEW5E44OQWOF7Z2YUFU7G",
+    "domain": "real8.org",
+    "org_name": "REAL8",
+    "proof": {
+      "toml_url": "https://real8.org/.well-known/stellar.toml",
+      "home_domain": "real8.org",
+      "checked_at": "2026-12-06T17:08:16.527Z"
+    }
+  },
+  {
+    "address": "GBVYYQ7XXRZW6ZCNNCL2X2THNPQ6IM4O47HAA25JTAG7Z3CXJCQ3W4CD",
+    "domain": "real8.org",
+    "org_name": "REAL8",
+    "proof": {
+      "toml_url": "https://real8.org/.well-known/stellar.toml",
+      "home_domain": "real8.org",
+      "checked_at": "2026-12-06T17:08:15.028Z"
+    }
+  },
+  {
+    "address": "GCHI6I3X62ND5XUMWINNNKXS2HPYZWKFQBZZYBSMHJ4MIP2XJXSZTXRF",
+    "domain": "reflector.network",
+    "org_name": "Reflector",
+    "proof": {
+      "toml_url": "https://reflector.network/.well-known/stellar.toml",
+      "home_domain": "reflector.network",
+      "checked_at": "2026-12-06T17:08:00.943Z"
+    }
+  },
+  {
+    "address": "GC6OYQJIZF3HFXCYPFCBXYXNGIBQ4TNSFUBUXQJOZWIP6F3YZK4QH3VQ",
+    "domain": "scopuly.com",
+    "org_name": "Scopuly",
+    "proof": {
+      "toml_url": "https://scopuly.com/.well-known/stellar.toml",
+      "home_domain": "scopuly.com",
+      "checked_at": "2026-12-06T17:07:31.892Z"
+    }
+  },
+  {
+    "address": "GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX",
+    "domain": "stablecoin.anchorusd.com",
+    "org_name": "AnchorCoin LLC",
+    "proof": {
+      "toml_url": "https://stablecoin.anchorusd.com/.well-known/stellar.toml",
+      "home_domain": "stablecoin.anchorusd.com",
+      "checked_at": "2026-12-06T17:07:43.913Z"
+    }
+  },
+  {
+    "address": "GA7TYAZ32F4B2SIDLUFZFTLGWGEP7INRZHQ4YFMCQZ5RXSEJSREWXLMS",
+    "domain": "stellargold.net",
+    "org_name": "Stellar Gold",
+    "proof": {
+      "toml_url": "https://stellargold.net/.well-known/stellar.toml",
+      "home_domain": "stellargold.net",
+      "checked_at": "2026-12-06T17:08:13.689Z"
+    }
+  },
+  {
+    "address": "GCVNN7O5JISPEYUTLK3JYGBDWCPDIHB4MTG4PMSJVIKJCR64NOXWI3YH",
+    "domain": "stellargold.net",
+    "org_name": "Stellar Gold",
+    "proof": {
+      "toml_url": "https://stellargold.net/.well-known/stellar.toml",
+      "home_domain": "stellargold.net",
+      "checked_at": "2026-12-06T17:08:13.379Z"
+    }
+  },
+  {
+    "address": "GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5",
+    "domain": "stellarport.io",
+    "org_name": null,
+    "proof": {
+      "toml_url": "https://stellarport.io/.well-known/stellar.toml",
+      "home_domain": "stellarport.io",
+      "checked_at": "2026-12-06T17:07:56.628Z"
+    }
+  },
+  {
+    "address": "GDSTRSHXHGJ7ZIVRBXEYE5Q74XUVCUSEKEBR7UCHEUUEK72N7I7KJ6JH",
+    "domain": "stronghold.co",
+    "org_name": "Stronghold",
+    "proof": {
+      "toml_url": "https://stronghold.co/.well-known/stellar.toml",
+      "home_domain": "stronghold.co",
+      "checked_at": "2026-12-06T17:07:30.847Z"
+    }
+  },
+  {
+    "address": "GBTVLCRXC2MBJPAJ34GTYPAL5BXK6RP7EQFQYIOGU5EHCHJ3CTXSP5QN",
+    "domain": "synt.tech",
+    "org_name": "synt.tech",
+    "proof": {
+      "toml_url": "https://synt.tech/.well-known/stellar.toml",
+      "home_domain": "synt.tech",
+      "checked_at": "2026-12-06T17:08:12.416Z"
+    }
+  },
+  {
+    "address": "GCHW7CWI7GMIYQYFXMFJNJX5645XGWIINIAEQK3SABQO6CAYL5T7JYIH",
+    "domain": "synt.tech",
+    "org_name": "synt.tech",
+    "proof": {
+      "toml_url": "https://synt.tech/.well-known/stellar.toml",
+      "home_domain": "synt.tech",
+      "checked_at": "2026-12-06T17:08:12.111Z"
+    }
+  },
+  {
+    "address": "GDQE7IXJ4HUHV6RQHIUPRJSEZE4DRS5WY577O2FY6YQ5LVWZ7JZTU2V5",
+    "domain": "token-metadata.paxos.com",
+    "org_name": "Paxos Trust Company",
+    "proof": {
+      "toml_url": "https://token-metadata.paxos.com/.well-known/stellar.toml",
+      "home_domain": "token-metadata.paxos.com",
+      "checked_at": "2026-12-06T17:07:44.660Z"
+    }
+  },
+  {
+    "address": "GARDNV3Q7YGT4AKSDF25LT32YSCCW4EV22Y2TV3I2PU2MMXJTEDL5T55",
+    "domain": "ultracapital.xyz",
+    "org_name": "Ultra Capital LLC",
+    "proof": {
+      "toml_url": "https://ultracapital.xyz/.well-known/stellar.toml",
+      "home_domain": "ultracapital.xyz",
+      "checked_at": "2026-12-06T17:07:14.551Z"
+    }
+  },
+  {
+    "address": "GBUVRNH4RW4VLHP4C5MOF46RRIRZLAVHYGX45MVSTKA2F6TMR7E7L6NW",
+    "domain": "ultracapital.xyz",
+    "org_name": "Ultra Capital LLC",
+    "proof": {
+      "toml_url": "https://ultracapital.xyz/.well-known/stellar.toml",
+      "home_domain": "ultracapital.xyz",
+      "checked_at": "2026-12-06T17:07:14.857Z"
+    }
+  },
+  {
+    "address": "GDGTVWSM4MGS4T7Z6W4RPWOCHE2I6RDFCIFZGS3DOA63LWQTRNZNTTFF",
+    "domain": "ultracapital.xyz",
+    "org_name": "Ultra Capital LLC",
+    "proof": {
+      "toml_url": "https://ultracapital.xyz/.well-known/stellar.toml",
+      "home_domain": "ultracapital.xyz",
+      "checked_at": "2026-12-06T17:07:13.958Z"
+    }
+  },
+  {
+    "address": "GDYQNEF2UWTK4L6HITMT53MZ6F5QWO3Q4UVE6SCGC4OMEQIZQQDERQFD",
+    "domain": "ultracapital.xyz",
+    "org_name": "Ultra Capital LLC",
+    "proof": {
+      "toml_url": "https://ultracapital.xyz/.well-known/stellar.toml",
+      "home_domain": "ultracapital.xyz",
+      "checked_at": "2026-12-06T17:07:14.255Z"
+    }
+  },
+  {
+    "address": "GBCB4WO6J4ET55RWK2SVX76LUQ4PQ7TCDHG2YFILQML7D6XR3HACLXAU",
+    "domain": "xau.cl",
+    "org_name": "XAU",
+    "proof": {
+      "toml_url": "https://xau.cl/.well-known/stellar.toml",
+      "home_domain": "xau.cl",
+      "checked_at": "2026-12-06T17:08:19.928Z"
+    }
+  },
+  {
+    "address": "GA37M2LDWCDWPCHIST3NHF7GTYX55MN7IKXI56LPQ2QRJGSZQV6HCVLI",
+    "domain": "zeam.money",
+    "org_name": "ZEAM LIMITED",
+    "proof": {
+      "toml_url": "https://zeam.money/.well-known/stellar.toml",
+      "home_domain": "zeam.money",
+      "checked_at": "2026-12-06T17:08:06.195Z"
+    }
+  },
+  {
+    "address": "GAKTLPC4ZV37SSCITQ5IS5AQ4WPF4CF4VZJQPPAROSGXMYOATF5U6XPR",
+    "domain": "zeam.money",
+    "org_name": "ZEAM LIMITED",
+    "proof": {
+      "toml_url": "https://zeam.money/.well-known/stellar.toml",
+      "home_domain": "zeam.money",
+      "checked_at": "2026-12-06T17:08:03.197Z"
+    }
+  },
+  {
+    "address": "GAROH4EV3WVVTRQKEY43GZK3XSRBEYETRVZ7SVG5LHWOAANSMCTJBB3U",
+    "domain": "zeam.money",
+    "org_name": "ZEAM LIMITED",
+    "proof": {
+      "toml_url": "https://zeam.money/.well-known/stellar.toml",
+      "home_domain": "zeam.money",
+      "checked_at": "2026-12-06T17:08:04.095Z"
+    }
+  },
+  {
+    "address": "GCGJOW22JXLVK3DC6YOSENXFEEMMFDNKWNWQYEKKUXSDG7VDIVKAPXPQ",
+    "domain": "zeam.money",
+    "org_name": "ZEAM LIMITED",
+    "proof": {
+      "toml_url": "https://zeam.money/.well-known/stellar.toml",
+      "home_domain": "zeam.money",
+      "checked_at": "2026-12-06T17:08:05.890Z"
+    }
+  },
+  {
+    "address": "GD3MMNHD5U5H732GTLYO7DZVUNGPVP462KVNFO4HALNPP6C7ESQAGOLD",
+    "domain": "zeam.money",
+    "org_name": "ZEAM LIMITED",
+    "proof": {
+      "toml_url": "https://zeam.money/.well-known/stellar.toml",
+      "home_domain": "zeam.money",
+      "checked_at": "2026-12-06T17:08:04.398Z"
+    }
+  },
+  {
+    "address": "GDZL62FHKSJCFLX4H5ANAJCQEKOTNSSCLQHHKSSDQSIP23JTUWQVHW7X",
+    "domain": "zeam.money",
+    "org_name": "ZEAM LIMITED",
+    "proof": {
+      "toml_url": "https://zeam.money/.well-known/stellar.toml",
+      "home_domain": "zeam.money",
+      "checked_at": "2026-12-06T17:08:05.600Z"
+    }
+  }
+]
