@@ -147,3 +147,18 @@ test('domain input is validated before any fetch', async () => {
   }
   assert.equal(normalizeDomain(' Example.COM '), 'example.com');
 });
+
+test('default deps reject ports, IP literals and single-label hosts before any fetch or DNS call', async () => {
+  const client = Keypair.random();
+  const signedXdr = sign(challengeFor(client.publicKey()), client);
+  let dnsCalls = 0;
+  const resolveTxt = async () => {
+    dnsCalls++;
+    return [[`payeecheck-verification=${client.publicKey()}`]];
+  };
+  for (const bad of ['127.0.0.1:8080', '169.254.169.254', 'localhost', 'example.com:8443', '10.0.0.5', '[::1]']) {
+    await assert.rejects(checkDomainProof(bad, client.publicKey(), { resolveTxt }), /invalid domain/);
+    await assert.rejects(register({ ...ctx, signedXdr, domain: bad, deps: { resolveTxt } }), /invalid domain/);
+  }
+  assert.equal(dnsCalls, 0);
+});

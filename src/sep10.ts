@@ -37,9 +37,13 @@ export interface Sep10Entry {
   proof: { method: 'toml' | 'dns_txt'; challenge_tx_hash: string; checked_at: string };
 }
 
-export function normalizeDomain(domain: string): string {
+// Ports, IP literals and single-label hosts (localhost) are test-only: in production they would let
+// public input point the toml fetch at internal services (SSRF).
+export function normalizeDomain(domain: string, allowLocal = false): string {
   const d = domain.trim().toLowerCase();
-  if (d.length > 253 || !DOMAIN_RE.test(d)) throw new Error(`invalid domain: ${JSON.stringify(domain)}`);
+  const invalid = () => new Error(`invalid domain: ${JSON.stringify(domain)}`);
+  if (d.length > 253 || !DOMAIN_RE.test(d)) throw invalid();
+  if (!allowLocal && (d.includes(':') || !d.includes('.') || /\.\d+$/.test(d))) throw invalid();
   return d;
 }
 
@@ -81,7 +85,7 @@ export function verifyChallenge(p: VerifyParams): string {
 }
 
 export async function checkDomainProof(domain: string, account: string, deps: ProofDeps = {}): Promise<DomainProof> {
-  const host = normalizeDomain(domain);
+  const host = normalizeDomain(domain, deps.allowHttp);
   assertAccount(account);
 
   try {
@@ -108,7 +112,7 @@ export async function checkDomainProof(domain: string, account: string, deps: Pr
 }
 
 export async function register(p: VerifyParams & { domain: string; deps?: ProofDeps }): Promise<Sep10Entry> {
-  const domain = normalizeDomain(p.domain);
+  const domain = normalizeDomain(p.domain, p.deps?.allowHttp);
   const address = verifyChallenge(p);
   const proof = await checkDomainProof(domain, address, p.deps);
   if (!proof.ok) throw new Error(proof.reason);
