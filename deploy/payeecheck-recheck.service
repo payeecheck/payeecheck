@@ -1,0 +1,24 @@
+[Unit]
+Description=PayeeCheck daily re-check
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=payeecheck
+Group=payeecheck
+WorkingDirectory=/opt/payeecheck
+EnvironmentFile=/etc/payeecheck/env
+ExecStart=/usr/bin/node dist/recheck.js
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/payeecheck
