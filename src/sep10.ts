@@ -1,0 +1,125 @@
+import { resolveTxt as dnsResolveTxt } from 'node:dns/promises';
+import { Keypair, StellarToml, StrKey, Transaction, WebAuth } from '@stellar/stellar-sdk';
+
+const CHALLENGE_TIMEOUT_SECONDS = 300;
+const TXT_PREFIX = 'payeecheck-verification=';
+const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+const DOMAIN_RE = new RegExp(`^${LABEL}(?:\\.${LABEL})*(?::\\d{1,5})?$`);
+
+export interface ChallengeParams {
+  serverKeypair: Keypair;
+  account: string;
+  homeDomain: string;
+  webAuthDomain: string;
+  networkPassphrase: string;
+}
+
+export interface VerifyParams {
+  signedXdr: string;
+  serverAccountId: string;
+  homeDomain: string;
+  webAuthDomain: string;
+  networkPassphrase: string;
+}
+
+export interface ProofDeps {
+  resolveTxt?: (hostname: string) => Promise<string[][]>;
+  allowHttp?: boolean;
+  timeoutMs?: number;
+}
+
+export type DomainProof = { ok: true; method: 'toml' | 'dns_txt' } | { ok: false; reason: string };
+
+export interface Sep10Entry {
+  address: string;
+  domain: string;
+  source: 'sep10';
+  proof: { method: 'toml' | 'dns_txt'; challenge_tx_hash: string; checked_at: string };
+}
+
+export function normalizeDomain(domain: string): string {
+  const d = domain.trim().toLowerCase();
+  if (d.length > 253 || !DOMAIN_RE.test(d)) throw new Error(`invalid domain: ${JSON.stringify(domain)}`);
+  return d;
+}
+
+function assertAccount(account: string): void {
+  if (!StrKey.isValidEd25519PublicKey(account)) throw new Error(`invalid account: ${JSON.stringify(account)}`);
+}
+
+export function createChallenge(p: ChallengeParams): string {
+  assertAccount(p.account);
+  return WebAuth.buildChallengeTx(
+    p.serverKeypair,
+    p.account,
+    p.homeDomain,
+    CHALLENGE_TIMEOUT_SECONDS,
+    p.networkPassphrase,
+    p.webAuthDomain,
+  );
+}
+
+// Signed by the client's master key only, so unfunded accounts work without a Horizon lookup.
+export function verifyChallenge(p: VerifyParams): string {
+  const { clientAccountID } = WebAuth.readChallengeTx(
+    p.signedXdr,
+    p.serverAccountId,
+    p.networkPassphrase,
+    p.homeDomain,
+    p.webAuthDomain,
+  );
+  assertAccount(clientAccountID);
+  WebAuth.verifyChallengeTxSigners(
+    p.signedXdr,
+    p.serverAccountId,
+    p.networkPassphrase,
+    [clientAccountID],
+    p.homeDomain,
+    p.webAuthDomain,
+  );
+  return clientAccountID;
+}
+
+export async function checkDomainProof(domain: string, account: string, deps: ProofDeps = {}): Promise<DomainProof> {
+  const host = normalizeDomain(domain);
+  assertAccount(account);
+
+  try {
+    const toml = await StellarToml.Resolver.resolve(host, {
+      allowHttp: deps.allowHttp ?? false,
+      timeout: deps.timeoutMs ?? 10_000,
+    });
+    if (toml.ACCOUNTS?.includes(account)) return { ok: true, method: 'toml' };
+  } catch {
+    // unreachable or invalid toml: fall through to DNS
+  }
+
+  try {
+    const records = await (deps.resolveTxt ?? dnsResolveTxt)(host.replace(/:\d+$/, ''));
+    if (records.some((chunks) => chunks.join('') === TXT_PREFIX + account)) return { ok: true, method: 'dns_txt' };
+  } catch {
+    // NXDOMAIN / no TXT records count as missing
+  }
+
+  return {
+    ok: false,
+    reason: `no domain proof for ${account} at ${host}: stellar.toml ACCOUNTS does not list it and no DNS TXT record "${TXT_PREFIX}${account}"`,
+  };
+}
+
+export async function register(p: VerifyParams & { domain: string; deps?: ProofDeps }): Promise<Sep10Entry> {
+  const domain = normalizeDomain(p.domain);
+  const address = verifyChallenge(p);
+  const proof = await checkDomainProof(domain, address, p.deps);
+  if (!proof.ok) throw new Error(proof.reason);
+  return {
+    address,
+    domain,
+    source: 'sep10',
+    proof: {
+      method: proof.method,
+      challenge_tx_hash: Buffer.from(new Transaction(p.signedXdr, p.networkPassphrase).hash()).toString('hex'),
+      checked_at: new Date().toISOString(),
+    },
+  };
+}
