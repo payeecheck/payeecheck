@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PayeeCheck — Kế hoạch hoàn thiện board (SCF sprint)</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --fg: #1d1d1f; --muted: #6b6b70; --line: #e4e2dd; --card: #fff;
+    --accent: #2f5bd3; --ok: #1f7a4d; --warn: #a15c00; --risk: #b3261e; --chip: #f1efe9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141416; --fg:#ececef; --muted:#9a9aa2; --line:#2c2c31; --card:#1c1c20;
+      --accent:#7d9cff; --ok:#5fcf98; --warn:#f0b056; --risk:#ff8a80; --chip:#26262b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 40px 24px 96px; }
+  nav { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); z-index: 2; }
+  nav div { max-width:1040px; margin:0 auto; padding:10px 24px; display:flex; gap:16px; flex-wrap:wrap; font-size:13px; }
+  nav a { color: var(--muted); text-decoration: none; }
+  nav a:hover { color: var(--accent); }
+  h1 { font-size: 28px; line-height:1.25; margin: 0 0 6px; }
+  h2 { font-size: 20px; margin: 48px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 0 0 6px; }
+  p, li { max-width: 78ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--chip); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--chip); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; line-height:1.45; }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 8px 0 16px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .tile .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .tile .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tile .d { font-size: 13px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 14px 0; }
+  .card header { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; margin-bottom: 8px; }
+  .card dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 14px; margin: 10px 0 0; font-size: 14px; }
+  .card dt { color: var(--muted); }
+  .card dd { margin: 0; }
+  .card ul { margin: 4px 0; padding-left: 18px; }
+  .chip { display:inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--chip); color: var(--muted); white-space: nowrap; }
+  .s-done { color: var(--ok); } .s-part { color: var(--warn); } .s-todo { color: var(--muted); }
+  .chip.ok { color: var(--ok); } .chip.warn { color: var(--warn); } .chip.risk { color: var(--risk); }
+  .callout { border-left: 3px solid var(--accent); background: var(--card); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+  .callout.warn { border-color: var(--warn); }
+  .callout.risk { border-color: var(--risk); }
+  .gantt { display: grid; grid-template-columns: 210px repeat(4, 1fr); font-size: 13px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+  .gantt > div { padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  .gantt .h { font-weight: 600; color: var(--muted); font-size: 12px; background: var(--chip); }
+  .gantt .bar { position: relative; padding: 7px 0; }
+  .gantt .bar span { display:block; height: 18px; border-radius: 4px; background: var(--accent); opacity: .8; }
+  .gantt .bar span.crit { background: var(--risk); opacity: .75; }
+  .gantt .bar span.human { background: var(--warn); opacity: .75; }
+  .legend { font-size: 12px; color: var(--muted); display:flex; gap: 16px; margin: 8px 0; }
+  .legend i { display:inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+  svg text { fill: var(--fg); font: 12px -apple-system, BlinkMacSystemFont, sans-serif; }
+  svg .node rect { fill: var(--card); stroke: var(--line); }
+  svg .node.done rect { stroke: var(--ok); }
+  svg .node.part rect { stroke: var(--warn); }
+  svg .node.crit rect { stroke: var(--risk); stroke-width: 2; }
+  svg .edge { stroke: var(--muted); fill: none; marker-end: url(#arrow); }
+  svg .edge.crit { stroke: var(--risk); stroke-width: 1.6; }
+  .two { display:grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } .card dl { grid-template-columns: 1fr; } .gantt { grid-template-columns: 130px repeat(4,1fr); } }
+  .q { counter-increment: q; }
+  footer { margin-top: 64px; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<nav><div>
+  <a href="#tomtat">Tóm tắt</a><a href="#hientrang">Hiện trạng</a><a href="#quyetdinh">Cần chốt</a>
+  <a href="#kientruc">Kiến trúc</a><a href="#lotrinh">Lộ trình</a><a href="#cards">Chi tiết card</a>
+  <a href="#ruiro">Rủi ro</a><a href="#quytrinh">Quy trình</a><a href="#evidence">Evidence</a>
+</div></nav>
+<main>
+
+<h1>PayeeCheck — Kế hoạch hoàn thiện 11 card trên board</h1>
+<p class="sub">Nguồn: board <code>xnoname79/payee-board@87ed5fe</code> (11 card, tất cả đang <code>todo</code>), repo <code>payeecheck/payeecheck</code> nhánh <code>feat/d1a-toml-home-domain-check</code>, <code>PROPOSAL.md</code>. Soạn ngày 2026-12-06. Bản nháp để review, chưa thực thi gì.</p>
+
+<!-- ============================================================ -->
+<h2 id="tomtat">1. Tóm tắt</h2>
+
+<div class="grid">
+  <div class="tile"><div class="k">Card</div><div class="v">11</div><div class="d">1 gần xong (W1), 1 đang làm (D1a), 9 chưa bắt đầu</div></div>
+  <div class="tile"><div class="k">Crawler chạy thật</div><div class="v">30 / 11</div><div class="d">30 address verified trên 11 domain. Ngưỡng D1a là ≥20 / ≥10: đạt, nhưng chỉ dư đúng 1 domain</div></div>
+  <div class="tile"><div class="k">Ước lượng còn lại</div><div class="v">~18 ngày công</div><div class="d">~15 ngày dev cho 10 card code + 2–3 ngày Evidence (việc của người). Chặt nhưng kịp nếu chốt quyết định ở tuần 1</div></div>
+  <div class="tile"><div class="k">Cần anh chốt</div><div class="v">7</div><div class="d">DB, hosting, domain, rule lookalike, ngưỡng "tiny", tên ví, lịch demo</div></div>
+</div>
+
+<div class="callout">
+<strong>Hướng đi đề xuất:</strong> giữ stack hiện có (Node 24 + TypeScript + <code>node:test</code>, chỉ 1 dependency là <code>@stellar/stellar-sdk</code>). Thêm <strong>SQLite qua <code>node:sqlite</code> có sẵn trong Node</strong> làm store. Dùng <strong><code>node:http</code></strong> cho API, trang lookup render phía server, không thêm framework. Deploy lên <strong>1 VPS nhỏ</strong> chạy Caddy (TLS), một service systemd và một systemd timer cho job re-check hằng ngày. Cả hệ thống là một process và một file DB, nằm thoải mái trong ngân sách $500.
+</div>
+
+<p><strong>Đường găng (critical path):</strong> Store (SQLite) → D1a seed vào DB → D1c history + re-check → D2a check engine → D3a API → D3b/D3c → Evidence. D1b (SEP-10), D2b (poisoning) và Infra chạy song song với đường găng.</p>
+
+<p><strong>Ba điểm phát hiện khi scan, board chưa nêu:</strong></p>
+<ol>
+  <li><strong>Bẫy "recently changed" lúc seed.</strong> Nếu mọi entry seed lần đầu đều được ghi event <code>added</code>, thì trong 30 ngày đầu toàn bộ directory sẽ bị cảnh báo "changed recently", và demo hỏng. Event lúc seed phải có loại riêng (<code>seeded</code>), không tính vào cảnh báo.</li>
+  <li><strong>Sinh địa chỉ lookalike cho staged attack (D2b) rất tốn nếu làm kiểu ngây thơ.</strong> Trùng 4 ký tự đầu và 4 ký tự cuối (ký tự đầu luôn là <code>G</code>) nghĩa là khớp 7 ký tự base32, tức 32<sup>7</sup> ≈ 3.4×10<sup>10</sup> lần thử, khoảng vài ngày với JS. Cách giải: dùng <em>birthday collision</em>. Sinh khoảng 300k keypair (rule hiện tại) hoặc ~1.5M (rule đề xuất ở Q4) rồi tìm 2 cái trùng nhau: một cái làm "payee quen", cái kia làm attacker. Mất từ khoảng 30 giây đến vài phút.</li>
+  <li><strong>D1b cần một domain thật</strong> cho "test business on its own domain". Vì vậy Infra (mua domain) phải kéo lên tuần 2, không để cuối sprint.</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="hientrang">2. Hiện trạng (đã kiểm chứng)</h2>
+
+<table>
+<thead><tr><th>Card</th><th>Trạng thái thực</th><th>Bằng chứng</th><th>Còn thiếu</th></tr></thead>
+<tbody>
+<tr><td><strong>W1</strong> Setup</td><td class="s-part">~90%</td>
+  <td>Repo <code>payeecheck/payeecheck</code> là <em>public</em>. <code>npm ci && npm run build</code> và <code>npm test</code> chạy được: 2 test pass (đã chạy lại 2026-12-06). Node v24.13.</td>
+  <td>Chốt DB + hosting. Điền URL repo vào SOW Google Doc (việc tay). Nên thêm CI GitHub Actions chạy build + test để có "test report" làm evidence.</td></tr>
+<tr><td><strong>D1a</strong> Crawler</td><td class="s-part">~60%</td>
+  <td><code>src/verify.ts</code> kiểm tra hai chiều toml ↔ <code>home_domain</code>. Test <code>verify.test.ts</code> có case "toml liệt kê nhưng home_domain lệch thì không verified" (yêu cầu của board). <code>src/crawl.ts</code> chạy dry-run trên 18 seed domain: 87 listed, 30 verified, 11 domain.</td>
+  <td>Nhánh chưa merge/push. Chưa lưu vào directory (chỉ in JSON). Seed list mỏng (dư 1 domain). Chưa có artifact export directory làm evidence.</td></tr>
+<tr><td>D1b, D1c, D2a, D2b, D3a, D3b, D3c, Infra, Evidence</td><td class="s-todo">0%</td><td>Chỉ có <code>src/lookalike.ts</code> (1 hàm, 3 assert) làm mầm cho D2b.</td><td>Toàn bộ.</td></tr>
+</tbody>
+</table>
+
+<details>
+<summary>Kết quả crawl theo domain (dry-run, Horizon mainnet, 2026-12-06)</summary>
+<table>
+<thead><tr><th>Domain</th><th class="num">Listed</th><th class="num">Verified</th><th>Ghi chú</th></tr></thead>
+<tbody>
+<tr><td>fchain.io</td><td class="num">10</td><td class="num">8</td><td></td></tr>
+<tr><td>publicnode.org</td><td class="num">11</td><td class="num">6</td><td></td></tr>
+<tr><td>ultracapital.xyz</td><td class="num">11</td><td class="num">4</td><td></td></tr>
+<tr><td>afreum.com</td><td class="num">6</td><td class="num">4</td><td></td></tr>
+<tr><td>circle.com</td><td class="num">4</td><td class="num">2</td><td>USDC issuer, người xem demo nhận ra ngay</td></tr>
+<tr><td>mykobo.co, cowrie.exchange, lobstr.co, stronghold.co, scopuly.com, etherfuse.com</td><td class="num">12</td><td class="num">6</td><td>mỗi domain 1</td></tr>
+<tr><td>stellar.org, ultrastellar.com, centre.io, ntokens.com, stellarx.com, mobius.network, keybase.io</td><td class="num">33</td><td class="num">0</td><td>home_domain không trỏ về. Đúng logic, không phải bug</td></tr>
+</tbody>
+</table>
+</details>
+
+<p><strong>Nhận xét code hiện có</strong> (không chặn, ghi lại để sửa khi làm card liên quan):</p>
+<ul>
+  <li><code>verifyDomain</code> throw nếu Horizon trả lỗi khác 404 cho <em>một</em> address, làm mất cả domain trong lần chạy đó. Với job re-check hằng ngày (D1c), một lần Horizon chập chờn <strong>không được</strong> làm revoke hàng loạt. Cần phân biệt "không kiểm được" với "kiểm và thấy sai" (xem D1c).</li>
+  <li><code>isLookalike</code> so 4 đầu + 4 cuối, mà ký tự đầu luôn là <code>G</code>, nên thực chất chỉ so 3 + 4. Cần chốt rule (Quyết định Q4).</li>
+  <li><code>tomlUrl</code> được dựng lại từ domain chứ không phải URL thật đã fetch. Chấp nhận được vì SEP-1 cố định path <code>/.well-known/stellar.toml</code>.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="quyetdinh">3. Quyết định cần anh chốt (tuần 1)</h2>
+
+<table>
+<thead><tr><th>#</th><th>Câu hỏi</th><th>Đề xuất</th><th>Vì sao</th><th>Ảnh hưởng</th></tr></thead>
+<tbody>
+<tr><td>Q1</td><td>Database</td><td><strong>SQLite qua <code>node:sqlite</code></strong> (có sẵn trong Node 24, 0 dependency)</td><td>Dữ liệu nhỏ (hàng trăm đến vài nghìn entry), 1 process ghi. Backup chỉ là copy 1 file. Postgres là thừa ở quy mô này.</td><td>D1a, D1b, D1c, Infra</td></tr>
+<tr><td>Q2</td><td>Hosting</td><td><strong>1 VPS</strong> (vd Hetzner CX22 ~€4/tháng, hoặc Fly.io có volume) + Caddy + systemd timer</td><td>Cần chạy job hằng ngày và giữ file SQLite. Serverless khó giữ cả hai. Khoảng $50 cho cả sprint + 3 tháng GTM.</td><td>Infra, D1b demo</td></tr>
+<tr><td>Q3</td><td>Domain</td><td>Mua ngay tuần 2 (vd <code>payeecheck.xyz</code> / <code>.app</code>). Dùng subdomain <code>demo-biz.&lt;domain&gt;</code> làm "test business" cho D1b</td><td>D1b phải chứng minh trên domain thật, có DNS TXT và toml thật.</td><td>D1b, D3c, Infra</td></tr>
+<tr><td>Q4</td><td>Rule lookalike</td><td>Khớp <strong>4 ký tự sau <code>G</code> + 4 ký tự cuối</strong>, khác address</td><td>Ví thường rút gọn kiểu <code>GABCD…WXYZ</code>. Rule hiện tại (3+4 thực chất) dễ báo nhầm hơn. Birthday collision trên 8 ký tự (32<sup>8</sup>) cần khoảng 1.5M key, vẫn chạy được trong vài phút.</td><td>D2b</td></tr>
+<tr><td>Q5</td><td>"Tiny payment" là bao nhiêu</td><td>Payment đến sender có giá trị &lt; 0.01 đơn vị của asset (XLM hoặc USDC), từ address lookalike</td><td>Address poisoning thường dùng lượng rất nhỏ. Ngưỡng đơn giản, ghi rõ trong docs.</td><td>D2b</td></tr>
+<tr><td>Q6</td><td>Ví demo: "Freighter" hay "Varial"?</td><td>Kiểm tra tên hiện hành trước demo (card D3b ghi SOW viết "Varial (formerly Freighter)", cần xác nhận tên hiện tại). Code dùng <code>@stellar/freighter-api</code> trên testnet</td><td>Không tự đoán được, cần xem trang chính thức lúc làm.</td><td>D3b, Evidence</td></tr>
+<tr><td>Q7</td><td>Lịch demo ở Vietnam Chapter</td><td>Đặt lịch <strong>ngay tuần 2</strong>, nhắm 23/12; D3b phải xong trước ngày demo (bắt đầu từ cuối T3)</td><td>Tuần 4 trùng Giáng sinh. Phải có ≥3 người feedback, không thể để phút chót.</td><td>Evidence</td></tr>
+</tbody>
+</table>
+
+<p><strong>Phạm vi phụ (đề xuất mặc định, nói nếu muốn khác):</strong></p>
+<ul>
+  <li><strong>Muxed address (<code>M…</code>)</strong>: decode về base <code>G…</code> rồi check, response ghi rõ đã decode. Chỉ vài dòng code, và tránh báo "invalid" sai cho địa chỉ sàn.</li>
+  <li><strong>"Expected payee" (domain mismatch)</strong> có trong PROPOSAL nhưng không có card nào. Đề xuất thêm param tùy chọn <code>expected_domain</code> vào D2a, khoảng 10 dòng; demo sẽ cảnh báo được khi address thuộc domain khác với domain người gửi mong đợi (reason <code>domain_mismatch</code>). Không làm nếu anh muốn giữ đúng board.</li>
+  <li><strong>Không làm</strong>: tài khoản/login, dashboard admin, multisig SEP-10 threshold (chỉ chấp nhận signer có trọng số ≥ medium threshold qua hàm có sẵn của SDK), federation address.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="kientruc">4. Kiến trúc đích</h2>
+
+<p>Một process Node phục vụ API, trang lookup, widget tĩnh và trang ví demo. Một CLI riêng chạy crawl/re-check, gọi qua systemd timer. Mỗi module là một file trong <code>src/</code>, không có tầng abstraction thừa.</p>
+
+<pre><code>src/
+  verify.ts        (có sẵn)  toml ↔ home_domain, trả DirectoryEntry[]
+  store.ts         D1a  SQLite: bảng payees + events, upsert/diff
+  crawl.ts         D1a  CLI: seed-domains.txt → verify → store (sửa từ dry-run)
+  recheck.ts       D1c  CLI: re-verify mọi domain, ghi event, revoke khi mất proof
+  sep10.ts         D1b  challenge/verify (WebAuth của stellar-sdk) + domain proof (toml | DNS TXT)
+  check.ts         D2a  engine: invalid / unknown / recently_changed / verified (+ lookalike)
+  lookalike.ts     D2b  (có sẵn) rule so khớp
+  poison.ts        D2b  lấy lịch sử payment của sender từ Horizon, tìm lookalike + tiny inbound
+  server.ts        D3a  node:http: /v1/check, /v1/check/batch, /v1/register/*, /docs, / (lookup)
+public/
+  payee-check.js   D3b  Web Component &lt;payee-check&gt;
+  wallet.html      D3b  ví demo, ký bằng Freighter (testnet)
+scripts/
+  stage-poisoning.ts D2b  dựng attack trên testnet, lưu tx hash
+deploy/
+  Caddyfile, payeecheck.service, payeecheck-recheck.{service,timer}, deploy.sh   (Infra)
+evidence/            test report, directory export, tx hash, screenshot/video link</code></pre>
+
+<div class="two">
+<div>
+<h3>Schema SQLite (tối thiểu)</h3>
+<pre><code>CREATE TABLE payees (
+  address     TEXT PRIMARY KEY,
+  domain      TEXT NOT NULL,
+  org_name    TEXT,
+  source      TEXT NOT NULL,      -- 'toml' | 'sep10'
+  proof       TEXT NOT NULL,      -- JSON: toml_url, home_domain | dns_txt, sep10_tx
+  verified    INTEGER NOT NULL,
+  checked_at  TEXT NOT NULL
+);
+CREATE TABLE events (
+  id       INTEGER PRIMARY KEY,
+  address  TEXT NOT NULL,
+  domain   TEXT NOT NULL,
+  kind     TEXT NOT NULL,   -- seeded | added | replaced | revoked | restored
+  at       TEXT NOT NULL
+);
+CREATE INDEX events_addr ON events(address, at);</code></pre>
+</div>
+<div>
+<h3>Hợp đồng check (D2a, D3a dùng chung)</h3>
+<pre><code>GET /v1/check?recipient=G…&amp;sender=G…&amp;expected_domain=…
+{
+  "recipient": "G…",
+  "status": "verified" | "warning",
+  "org_name": "Circle", "domain": "circle.com",
+  "reasons": [
+    { "code": "recently_changed", "since": "2026-12-10T…" },
+    { "code": "lookalike", "similar_to": "G…", "tiny_inbound_tx": "…" }
+  ],
+  "checked_at": "…"
+}
+reason codes: invalid | unknown | recently_changed
+              | revoked | lookalike | domain_mismatch</code></pre>
+</div>
+</div>
+
+<p><strong>Định nghĩa "recently changed"</strong> (để D1c và D2a dùng chung): address có event <code>added</code> hoặc <code>replaced</code> trong 30 ngày qua <em>và</em> domain đó đã có address verified khác trước thời điểm ấy. Event <code>seeded</code> không bao giờ kích hoạt cảnh báo. Một domain lần đầu vào directory sau seed sẽ có <code>added</code> nhưng không có địa chỉ cũ, nên không cảnh báo "changed" (nó vẫn là verified).</p>
+
+<!-- ============================================================ -->
+<h2 id="lotrinh">5. Lộ trình 4 tuần</h2>
+
+<p class="sub">Giả định tuần 1 = 01–07/12/2026 (board tạo 02/12). Nếu ngày bắt đầu SOW khác, dịch cả bảng. Cần anh xác nhận 28/12 có phải hạn cứng trong hợp đồng không: nếu không, các phương án cắt phạm vi ở mục 7 có thể nới.</p>
+
+<div class="legend"><span><i style="background:var(--risk);opacity:.75"></i>Đường găng</span><span><i style="background:var(--accent);opacity:.8"></i>Song song</span><span><i style="background:var(--warn);opacity:.75"></i>Việc của người (không giao agent được)</span></div>
+
+<div class="gantt">
+  <div class="h">Card</div><div class="h">T1 · 01–07/12</div><div class="h">T2 · 08–14/12</div><div class="h">T3 · 15–21/12</div><div class="h">T4 · 22–28/12</div>
+  <div>W1 close-out + CI</div><div class="bar"><span class="crit" style="width:60%"></span></div><div></div><div></div><div></div>
+  <div>D1a store + seed</div><div class="bar"><span class="crit"></span></div><div class="bar"><span class="crit" style="width:20%"></span></div><div></div><div></div>
+  <div>D1c history + re-check</div><div></div><div class="bar"><span class="crit" style="width:65%"></span></div><div></div><div></div>
+  <div>D1b SEP-10 + domain proof</div><div></div><div class="bar"><span style="margin-left:30%;width:70%"></span></div><div class="bar"><span style="width:30%"></span></div><div></div>
+  <div>Infra (domain, VPS, deploy)</div><div></div><div class="bar"><span style="margin-left:10%;width:50%"></span></div><div></div><div class="bar"><span style="width:25%"></span></div>
+  <div>D2a check engine</div><div></div><div class="bar"><span class="crit" style="margin-left:65%;width:35%"></span></div><div class="bar"><span class="crit" style="width:15%"></span></div><div></div>
+  <div>D2b poisoning + testnet</div><div></div><div></div><div class="bar"><span style="width:60%"></span></div><div></div>
+  <div>D3a API + docs + batch</div><div></div><div></div><div class="bar"><span class="crit" style="margin-left:15%;width:85%"></span></div><div></div>
+  <div>D3c lookup page</div><div></div><div></div><div class="bar"><span style="margin-left:80%;width:20%"></span></div><div class="bar"><span style="width:10%"></span></div>
+  <div>D3b widget + ví demo</div><div></div><div></div><div class="bar"><span class="crit" style="margin-left:80%;width:20%"></span></div><div class="bar"><span class="crit" style="width:20%"></span></div>
+  <div>Đặt lịch demo + mời người feedback</div><div></div><div class="bar"><span class="human" style="width:100%"></span></div><div class="bar"><span class="human" style="width:100%"></span></div><div></div>
+  <div>Evidence: demo, video, report</div><div></div><div></div><div></div><div class="bar"><span class="human" style="margin-left:20%;width:80%"></span></div>
+</div>
+
+<h3 style="margin-top:20px">Đồ thị phụ thuộc</h3>
+<svg viewBox="0 0 980 300" width="100%" role="img" aria-label="Đồ thị phụ thuộc giữa các card">
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="color:var(--muted)"/></marker></defs>
+  <g>
+    <path class="edge crit" d="M110,60 L160,60"/>
+    <path class="edge crit" d="M270,60 L320,60"/>
+    <path class="edge crit" d="M430,60 L480,60"/>
+    <path class="edge crit" d="M590,60 L640,60"/>
+    <path class="edge crit" d="M750,60 L790,50"/>
+    <path class="edge" d="M750,60 L790,130"/>
+    <path class="edge" d="M215,80 L215,140 L320,160"/>
+    <path class="edge" d="M535,80 L535,240 L640,240"/>
+    <path class="edge" d="M430,160 L640,90"/>
+    <path class="edge" d="M110,250 L320,170"/>
+    <path class="edge" d="M110,250 L790,140"/>
+    <path class="edge crit" d="M900,60 L930,60 L930,210 L900,220"/>
+    <path class="edge" d="M900,140 L915,140 L915,215"/>
+    <path class="edge" d="M750,250 L790,230"/>
+  </g>
+  <g class="node done"><rect x="10" y="40" width="100" height="40" rx="6"/><text x="22" y="64">W1 setup</text></g>
+  <g class="node part crit"><rect x="160" y="40" width="110" height="40" rx="6"/><text x="172" y="64">D1a store+seed</text></g>
+  <g class="node crit"><rect x="320" y="40" width="110" height="40" rx="6"/><text x="332" y="64">D1c re-check</text></g>
+  <g class="node crit"><rect x="480" y="40" width="110" height="40" rx="6"/><text x="492" y="64">D2a engine</text></g>
+  <g class="node crit"><rect x="640" y="40" width="110" height="40" rx="6"/><text x="652" y="64">D3a API</text></g>
+  <g class="node crit"><rect x="790" y="30" width="110" height="40" rx="6"/><text x="802" y="54">D3b widget</text></g>
+  <g class="node"><rect x="790" y="120" width="110" height="40" rx="6"/><text x="802" y="144">D3c lookup</text></g>
+  <g class="node"><rect x="320" y="140" width="110" height="40" rx="6"/><text x="332" y="164">D1b SEP-10</text></g>
+  <g class="node"><rect x="640" y="220" width="110" height="40" rx="6"/><text x="652" y="244">D2b poisoning</text></g>
+  <g class="node"><rect x="10" y="230" width="100" height="40" rx="6"/><text x="22" y="254">Infra</text></g>
+  <g class="node crit"><rect x="790" y="200" width="110" height="40" rx="6"/><text x="802" y="224">Evidence</text></g>
+</svg>
+<p class="sub">D2b được làm song song, rồi cắm vào D2a như một reason thêm (<code>lookalike</code>). Infra cấp domain cho D1b và chỗ chạy cho D3a/D3c.</p>
+
+<!-- ============================================================ -->
+<h2 id="cards">6. Chi tiết từng card</h2>
+<p>Mỗi card: phạm vi, cách làm, file đụng tới, <em>done_when</em> (giữ nguyên tiêu chí của board, siết lại thành lệnh hoặc quan sát cụ thể), ước lượng và rủi ro. Một card tương ứng một nhánh và một PR.</p>
+
+<div class="card" id="c-w1">
+<header><h3>[W1] Setup — chốt stack, repo, build/test</h3><span class="chip ok">~90%</span><span class="chip">0.5 ngày</span><span class="chip">T1</span></header>
+<dl>
+<dt>Còn lại</dt><dd><ul>
+  <li>Ghi quyết định Q1/Q2 vào README (một đoạn "Stack").</li>
+  <li><code>.github/workflows/ci.yml</code>: <code>npm ci && npm run build && npm test</code> trên push/PR. Log CI dùng làm "test report" cho evidence.</li>
+  <li>Điền URL repo vào SOW Google Doc (anh làm tay).</li>
+</ul></dd>
+<dt>done_when</dt><dd>Clone mới → <code>npm ci && npm run build && npm test</code> in <code>pass ≥1, fail 0</code>; badge CI xanh trên <code>main</code>; ô "Project's Github" trong SOW doc có URL.</dd>
+<dt>Rủi ro</dt><dd>Không đáng kể.</dd>
+</dl>
+</div>
+
+<div class="card" id="c-d1a">
+<header><h3>[D1a] Crawler stellar.toml + check hai chiều home_domain, seed directory</h3><span class="chip warn">~60%</span><span class="chip">1.5 ngày</span><span class="chip">T1 → đầu T2</span><span class="chip risk">đường găng</span></header>
+<dl>
+<dt>Cách làm</dt><dd><ul>
+  <li>Merge nhánh hiện tại (logic verify đã đúng, có test).</li>
+  <li><code>store.ts</code>: mở DB (<code>node:sqlite</code>), tạo schema, <code>upsertEntries(entries, kind)</code>. Lần chạy đầu ghi event <code>seeded</code>.</li>
+  <li><code>crawl.ts</code>: đọc <code>seed-domains.txt</code>, ghi vào DB thay vì in JSON. Giữ flag <code>--dry-run</code>.</li>
+  <li><strong>Mở rộng seed list lên ~40 domain</strong> (anchor/issuer từ stellar.expert directory, danh sách anchor của SDF) để có biên an toàn, không chỉ dư 1 domain.</li>
+  <li>Script export: <code>evidence/directory.json</code>, mỗi entry kèm proof (toml_url, home_domain, checked_at).</li>
+</ul></dd>
+<dt>File</dt><dd><code>src/store.ts</code> (mới), <code>src/crawl.ts</code>, <code>src/store.test.ts</code> (mới), <code>seed-domains.txt</code></dd>
+<dt>done_when</dt><dd><code>node dist/crawl.js</code> trên mainnet, sau đó <code>sqlite3 payeecheck.db "select count(*), count(distinct domain) from payees where verified=1"</code> trả <strong>≥20 | ≥10</strong>; mỗi dòng có <code>proof</code> chứa toml_url + home_domain + checked_at; test "listed nhưng home_domain lệch thì không verified" pass (đã có); test store: crawl 2 lần liên tiếp không tạo event trùng.</dd>
+<dt>Rủi ro</dt><dd>Một số domain đổi toml hoặc chặn bot làm tụt dưới 10 domain. Giảm bằng cách mở rộng seed list.</dd>
+</dl>
+</div>
+
+<div class="card" id="c-d1c">
+<header><h3>[D1c] Lịch sử thay đổi payee + re-check hằng ngày, thu hồi khi mất proof</h3><span class="chip">1.5 ngày</span><span class="chip">T2</span><span class="chip risk">đường găng</span></header>
+<dl>
+<dt>Cách làm</dt><dd><ul>
+  <li><code>recheck.ts</code>: lấy mọi domain trong <code>payees</code>, chạy lại <code>verifyDomain</code>, so với DB:
+    address mới verified (domain đã có address khác) → <code>replaced</code>; address mới (domain mới) → <code>added</code>; mất verified → <code>revoked</code>; có lại → <code>restored</code>.</li>
+  <li><strong>Phân biệt lỗi mạng với mất proof.</strong> Toml không tải được hoặc Horizon 5xx thì bỏ qua domain đó và log, <em>không revoke</em>. Chỉ revoke khi toml tải được mà không còn liệt kê address, hoặc home_domain trỏ nơi khác. Cần sửa nhẹ <code>verifyDomain</code>: lỗi từng address không làm mất cả domain.</li>
+  <li>Entry nguồn <code>sep10</code>: re-check domain proof (toml hoặc DNS TXT) bằng chung hàm của D1b. Nếu D1b chưa xong thì để TODO móc vào sau.</li>
+  <li>Một dòng log tóm tắt mỗi lần chạy (<code>recheck: N domains, +a ~r -v, k skipped</code>). Infra dùng dòng này làm evidence.</li>
+</ul></dd>
+<dt>File</dt><dd><code>src/recheck.ts</code>, <code>src/recheck.test.ts</code>, <code>src/verify.ts</code> (sửa nhẹ), <code>src/store.ts</code></dd>
+<dt>done_when</dt><dd>Test dùng server fixture cục bộ (giống <code>verify.test.ts</code>): seed 2 address → bỏ 1 address khỏi toml → chạy re-check → address đó <code>verified=0</code> và có event <code>revoked</code> kèm timestamp; test thứ hai: toml trả 500 → <strong>không</strong> có revoke; test thứ ba: thêm address mới cho domain cũ → event <code>replaced</code>.</dd>
+<dt>Rủi ro</dt><dd>Revoke nhầm hàng loạt khi mạng lỗi. Đã chặn bằng quy tắc trên kèm test.</dd>
+</dl>
+</div>
+
+<div class="card" id="c-d1b">
+<header><h3>[D1b] SEP-10 tự đăng ký + chứng minh domain (stellar.toml hoặc DNS TXT)</h3><span class="chip">2.5 ngày</span><span class="chip">T2 → T3</span></header>
+<dl>
+<dt>Luồng</dt><dd><ol style="margin:4px 0;padding-left:18px">
+  <li><code>POST /v1/register/challenge {address, domain}</code>: server tạo challenge bằng <code>WebAuth.buildChallengeTx</code> (signing key của PayeeCheck, home domain = domain của PayeeCheck).</li>
+  <li>Doanh nghiệp ký bằng ví (Freighter), rồi <code>POST /v1/register/verify {signed_xdr, domain}</code>.</li>
+  <li>Server: <code>WebAuth.readChallengeTx</code> + <code>verifyChallengeTxSigners</code>. Chữ ký sai thì 401.</li>
+  <li>Domain proof: toml của domain liệt kê address <em>hoặc</em> DNS TXT <code>payeecheck-verification=&lt;address&gt;</code> tại domain (<code>node:dns</code> <code>resolveTxt</code>). Không có proof nào thì 422 và chỉ rõ thiếu gì.</li>
+  <li>Lưu với <code>source='sep10'</code>, proof chứa hash của challenge tx + loại domain proof.</li>
+</ol></dd>
+<dt>File</dt><dd><code>src/sep10.ts</code>, <code>src/sep10.test.ts</code>; route trong <code>server.ts</code> (nếu D3a chưa có thì tạo server tối thiểu, D3a mở rộng sau)</dd>
+<dt>done_when</dt><dd>3 test, không cần mạng (resolver DNS và fetch toml được inject): (a) chữ ký đúng + TXT đúng → entry verified; (b) ký bằng key khác → bị từ chối, không ghi DB; (c) chữ ký đúng nhưng không có toml/TXT → bị từ chối. Thêm demo thật: <code>demo-biz.&lt;domain&gt;</code> có TXT, đăng ký qua trang <code>/register</code>, sau đó hiện verified trên lookup. Quay màn hình.</dd>
+<dt>Bảo mật</dt><dd>Challenge hết hạn 5 phút, kiểm nonce/hết hạn bằng SDK. Giới hạn tần suất <code>/register/*</code> theo IP. Signing key nằm trong biến môi trường trên server, không commit.</dd>
+<dt>Rủi ro</dt><dd>Phụ thuộc domain thật (Infra T2). DNS TXT lan truyền chậm, nên tạo record sớm.</dd>
+</dl>
+</div>
+
+<div class="card" id="c-d2a">
+<header><h3>[D2a] Check engine: verified / recently changed / unknown / invalid</h3><span class="chip">1 ngày</span><span class="chip">cuối T2 → T3</span><span class="chip risk">đường găng</span></header>
+<dl>
+<dt>Cách làm</dt><dd><code>check(db, {recipient, sender?, expected_domain?})</code> là hàm thuần trên DB, trả về hợp đồng ở mục 4. Thứ tự:
+  <ol style="margin:4px 0;padding-left:18px">
+    <li><code>StrKey.isValidEd25519PublicKey</code> (CRC16 có sẵn trong SDK). <code>M…</code> thì decode về <code>G…</code>. Sai thì <code>invalid</code>.</li>
+    <li>Không có trong <code>payees</code> → <code>unknown</code>. Có mà <code>verified=0</code> → <code>revoked</code>.</li>
+    <li>Verified + quy tắc 30 ngày (mục 4) → thêm <code>recently_changed</code>.</li>
+    <li>(tùy chọn) <code>expected_domain</code> khác → <code>domain_mismatch</code>.</li>
+    <li>Có <code>sender</code> → gọi <code>poison.ts</code> (D2b), có thì thêm <code>lookalike</code>.</li>
+  </ol>
+  <code>status = reasons.length ? 'warning' : 'verified'</code>.</dd>
+<dt>File</dt><dd><code>src/check.ts</code>, <code>src/check.test.ts</code></dd>
+<dt>done_when</dt><dd><code>npm test</code> có 4 test tên rõ ràng, đều pass: verified (trả org + domain), recently changed (event <code>replaced</code> 3 ngày trước), unknown, invalid (sửa 1 ký tự làm hỏng checksum). Thêm 1 test: entry <code>seeded</code> hôm nay <strong>không</strong> bị recently_changed.</dd>
+<dt>Rủi ro</dt><dd>Thấp. Logic gọn và test được hoàn toàn offline.</dd>
+</dl>
+</div>
+
+<div class="card" id="c-d2b">
+<header><h3>[D2b] Phát hiện address poisoning từ Horizon + staged attack trên testnet</h3><span class="chip">2 ngày</span><span class="chip">T3</span></header>
+<dl>
+<dt>Cách làm</dt><dd><ul>
+  <li><code>poison.ts</code>: lấy <code>/accounts/{sender}/payments</code> (desc, tối đa ~1000 op hoặc 90 ngày). Address sender <em>đã trả tiền</em> (payment, path payment, create_account đi ra) là tập "quen". Recipient khác mọi address quen nhưng <code>isLookalike</code> với một address quen → <code>lookalike {similar_to}</code>. Thêm điểm nghi ngờ nếu recipient từng gửi sender payment &lt; ngưỡng Q5 → kèm <code>tiny_inbound_tx</code>.</li>
+  <li>Cập nhật <code>isLookalike</code> theo Q4. Test biên: address giống hệt, khác 1 đầu, khác 1 cuối.</li>
+  <li><code>scripts/stage-poisoning.ts</code> (testnet): sinh khoảng 1.5M keypair, tìm cặp trùng theo rule (birthday collision), fund victim + payee + attacker qua Friendbot. Victim trả payee 1 lần, attacker gửi victim 0.0000001 XLM. Gọi <code>check(recipient=attacker, sender=victim)</code>, lưu tx hash + output vào <code>evidence/poisoning.json</code>.</li>
+</ul></dd>
+<dt>File</dt><dd><code>src/poison.ts</code>, <code>src/poison.test.ts</code>, <code>src/lookalike.ts</code>, <code>scripts/stage-poisoning.ts</code></dd>
+<dt>done_when</dt><dd>Test offline (Horizon giả cục bộ) có case lookalike pass; <code>evidence/poisoning.json</code> có tx hash testnet mở được trên stellar.expert, và output check có reason <code>lookalike</code> kèm <code>tiny_inbound_tx</code> trùng tx hash đó.</dd>
+<dt>Rủi ro</dt><dd>Tìm cặp collision lâu nếu rule dài hơn 8 ký tự. Đo trước tốc độ sinh key; nếu chậm thì chạy dùng worker_threads. Friendbot testnet đôi khi chập chờn, cần retry.</dd>
+</dl>
+</div>
+
+<div class="card" id="c-d3a">
+<header><h3>[D3a] Public REST API + docs + batch endpoint</h3><span class="chip">2 ngày</span><span class="chip">T3</span><span class="chip risk">đường găng</span></header>
+<dl>
+<dt>Endpoint</dt><dd><ul>
+  <li><code>GET /v1/check</code>: hợp đồng ở mục 4.</li>
+  <li><code>POST /v1/check/batch</code>: nhận JSON <code>{sender?, recipients: [...]}</code> hoặc <code>text/csv</code> (cột <code>recipient[,expected_domain]</code>). Trả một kết quả mỗi dòng, giữ thứ tự. Tối đa 1000 dòng; lịch sử Horizon của sender chỉ lấy 1 lần.</li>
+  <li><code>GET /v1/directory</code>: export directory (cũng dùng làm evidence).</li>
+  <li><code>GET /docs</code>: trang docs tĩnh (HTML viết tay, có ví dụ curl) + <code>openapi.json</code> ngắn.</li>
+</ul></dd>
+<dt>Biên tin cậy</dt><dd>Validate mọi input (độ dài, ký tự, kích thước body ≤ 1 MB). CORS mở cho GET/POST check (widget nhúng từ domain khác). Rate limit theo IP trong bộ nhớ (một process là đủ). Không log nguyên body batch.</dd>
+<dt>File</dt><dd><code>src/server.ts</code>, <code>src/server.test.ts</code>, <code>public/docs.html</code>, <code>public/openapi.json</code></dd>
+<dt>done_when</dt><dd>Trên URL test: <code>curl '…/v1/check?recipient=&lt;circle address&gt;'</code> trả <code>"status":"verified"</code> + <code>"org_name"</code> + <code>"domain":"circle.com"</code>; <code>curl -X POST --data-binary @evidence/payout-3rows.csv -H 'content-type: text/csv' …/v1/check/batch</code> trả mảng đúng 3 phần tử; <code>…/docs</code> trả 200. Test server khởi động trên port ngẫu nhiên và kiểm cả 3.</dd>
+</dl>
+</div>
+
+<div class="card" id="c-d3c">
+<header><h3>[D3c] Trang lookup công khai (không cần kết nối ví)</h3><span class="chip">0.5 ngày</span><span class="chip">cuối T3</span></header>
+<dl>
+<dt>Cách làm</dt><dd><code>GET /?address=G…</code> render HTML phía server, gọi <strong>cùng hàm <code>check()</code></strong> mà API dùng. Form GET thuần, chạy không cần JS và không cần ví. Kết quả giống API là do thiết kế, có test khóa lại.</dd>
+<dt>done_when</dt><dd>Test: với 3 address (verified, lookalike, unknown), <code>status</code> + <code>reasons[].code</code> trong JSON API khớp với <code>data-status</code>/<code>data-reasons</code> trên HTML của trang; URL công khai trên domain trả 200.</dd>
+</dl>
+</div>
+
+<div class="card" id="c-d3b">
+<header><h3>[D3b] Widget nhúng + ví demo (ký bằng Freighter)</h3><span class="chip">2 ngày</span><span class="chip">cuối T3 → 22/12</span><span class="chip risk">đường găng</span></header>
+<dl>
+<dt>Cách làm</dt><dd><ul>
+  <li><code>public/payee-check.js</code>: Web Component <code>&lt;payee-check recipient sender api&gt;</code>, không framework, không build step. Gọi <code>/v1/check</code>, hiển thị trạng thái, phát event <code>payeecheck:result</code>.</li>
+  <li><code>public/wallet.html</code>: ô recipient + amount + widget + nút "Sign &amp; send". Nút <strong>disabled cho tới khi có kết quả</strong>. Nếu là warning thì phải tick "Tôi hiểu rủi ro" mới bật nút (PayeeCheck chỉ cảnh báo, người gửi tự quyết, đúng tinh thần PROPOSAL). Ký và gửi trên testnet qua <code>@stellar/freighter-api</code> (ESM từ CDN).</li>
+  <li>Khả năng truy cập: trạng thái dùng <code>role="status"</code>/<code>aria-live</code>, không chỉ dựa vào màu.</li>
+</ul></dd>
+<dt>done_when</dt><dd>Trên trang demo: address verified hiện "verified" + org + domain; address lookalike (lấy từ D2b) hiện warning trong khi nút ký vẫn disabled; quay màn hình cả hai case và lưu link vào <code>evidence/</code>.</dd>
+<dt>Rủi ro</dt><dd>Đổi tên hoặc đổi API ví (Q6). Kiểm tra docs ví khi bắt đầu card.</dd>
+</dl>
+</div>
+
+<div class="card" id="c-infra">
+<header><h3>[Infra] Hosting, database, domain, deploy</h3><span class="chip">1.5 ngày</span><span class="chip">T2 (dựng) + T4 (chốt)</span></header>
+<dl>
+<dt>Cách làm</dt><dd><ul>
+  <li>T2: mua domain, tạo VPS, cài Node 24 + Caddy (TLS tự động), tạo DNS cho <code>api.</code>/root và <code>demo-biz.</code> (TXT cho D1b).</li>
+  <li><code>deploy/payeecheck.service</code> (systemd), <code>payeecheck-recheck.timer</code> (hằng ngày 02:00), <code>deploy.sh</code> (<code>git pull && npm ci && npm run build && systemctl restart</code>).</li>
+  <li>Backup: timer copy <code>payeecheck.db</code> hằng ngày (dùng <code>VACUUM INTO</code>), giữ 7 bản.</li>
+  <li>Secret (SEP-10 signing key) đặt trong <code>EnvironmentFile</code>, quyền 600.</li>
+</ul></dd>
+<dt>done_when</dt><dd><code>curl https://&lt;domain&gt;/v1/check?recipient=…</code> và <code>https://&lt;domain&gt;/</code> trả 200; <code>journalctl -u payeecheck-recheck</code> có dòng <code>recheck: …</code> của ít nhất 1 lần chạy theo lịch trên server.</dd>
+<dt>Chi phí</dt><dd>VPS ~€4/tháng + domain ~$10–15/năm. Tổng cho sprint và 3 tháng GTM dưới $50, phần còn lại của $500 dành cho demo/video.</dd>
+</dl>
+</div>
+
+<div class="card" id="c-ev">
+<header><h3>[Evidence] Demo Chapter, feedback ≥3 người, setup guide, video, final report</h3><span class="chip warn">việc của người</span><span class="chip">2–3 ngày</span><span class="chip">T2 đặt lịch → T4</span></header>
+<dl>
+<dt>Cách làm</dt><dd><ul>
+  <li><strong>T2:</strong> đặt lịch với Chapter Lead; lên danh sách 5–6 người (đội ví, payout, finance trả USDC) để chắc chắn có ≥3 phản hồi.</li>
+  <li>Form feedback ngắn: 5 câu (hiểu được cảnh báo không, có tích hợp không, thiếu gì…).</li>
+  <li>Setup guide = README mở rộng (chạy local, chạy crawl, gọi API, nhúng widget).</li>
+  <li>Video: ghép các đoạn quay từ D1b, D2b, D3b, D3c.</li>
+  <li>Final report theo bảng 6.1 của SOW (mục 9 bên dưới), gửi Chapter Lead.</li>
+</ul></dd>
+<dt>done_when</dt><dd>Report có đủ link: repo, directory, test report (CI), tx testnet, API docs, lookup page, video, tóm tắt feedback (≥3 người, có tên tổ chức hoặc vai trò); đã gửi Chapter Lead (có email hoặc tin nhắn làm bằng chứng).</dd>
+<dt>Rủi ro</dt><dd>Tuần 4 trùng lễ nên người tham gia ít. Đặt lịch sớm, có phương án demo async (video + form).</dd>
+</dl>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="ruiro">7. Rủi ro chính</h2>
+<table>
+<thead><tr><th>Rủi ro</th><th>Khả năng</th><th>Tác động</th><th>Giảm thiểu</th></tr></thead>
+<tbody>
+<tr><td>Tuần 4 trùng Giáng sinh, không đủ 3 người feedback / không tổ chức được buổi demo</td><td>Cao</td><td>Trượt Evidence</td><td>Đặt lịch T2, mời 5–6 người, có phương án async</td></tr>
+<tr><td>Directory tụt dưới 10 domain (hiện chỉ dư 1)</td><td>Trung bình</td><td>Trượt D1a</td><td>Mở rộng seed lên ~40 domain ở D1a</td></tr>
+<tr><td>Bẫy seed làm toàn bộ entry bị "recently changed"</td><td>Cao nếu không xử lý</td><td>Demo hỏng</td><td>Event <code>seeded</code> + test riêng (D2a)</td></tr>
+<tr><td>Re-check revoke hàng loạt khi Horizon/toml lỗi tạm thời</td><td>Trung bình</td><td>Mất dữ liệu verified, cảnh báo sai</td><td>Lỗi mạng thì bỏ qua, chỉ revoke khi có bằng chứng âm (D1c) + test</td></tr>
+<tr><td>Sinh cặp lookalike cho staged attack quá lâu</td><td>Thấp (khi dùng birthday)</td><td>Trễ D2b</td><td>Birthday collision; đo tốc độ trước; worker_threads</td></tr>
+<tr><td>Thiếu domain thật làm D1b không demo được</td><td>Trung bình</td><td>Trễ D1b</td><td>Infra kéo lên T2</td></tr>
+<tr><td>Đổi tên/API ví (Freighter/Varial)</td><td>Thấp–TB</td><td>Trễ D3b</td><td>Kiểm tra docs khi bắt đầu D3b</td></tr>
+<tr><td>Khoảng 18 ngày công (15 dev + 2–3 Evidence) trong 20 ngày làm việc</td><td>Trung bình</td><td>Trễ chung</td><td>Song song hóa bằng sub-agent sau khi store ổn định (mục 8). Cắt <code>domain_mismatch</code> và muxed nếu thiếu thời gian</td></tr>
+</tbody>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="quytrinh">8. Quy trình thực thi</h2>
+<ul>
+  <li><strong>Mỗi card một nhánh và một PR</strong> (<code>feat/&lt;card-id&gt;-…</code>). Commit theo conventional commits, CI xanh mới merge. Không push hoặc merge vào <code>main</code> khi chưa có anh duyệt.</li>
+  <li><strong>Làm tuần tự đường găng trước</strong> cho tới khi store (D1a) ổn định. Sau đó mới chạy song song, mỗi luồng đụng file riêng:
+    <ul>
+      <li>Luồng A: D1c → D2a → D3a → D3c</li>
+      <li>Luồng B: D1b (<code>sep10.ts</code>)</li>
+      <li>Luồng C: D2b (<code>poison.ts</code>, <code>stage-poisoning.ts</code>)</li>
+      <li>Luồng D: Infra (<code>deploy/</code>)</li>
+    </ul>
+    Các điểm chạm chung: <code>server.ts</code> (D1b + D3a), <code>store.ts</code> (D1b ghi entry sep10, D1c sửa), hàm domain proof của D1b (D1c gọi lại) và <code>poison.ts</code> của D2b (D2a gọi). Luồng nào tới sau thì rebase.</li>
+  <li><strong>Mỗi lần giao việc kèm một <code>done_when</code> có thể quan sát</strong> (đúng như phần chi tiết card). Một agent kiểm tra độc lập (không phải agent viết code) chạy lại done_when; agent điều phối đọc diff, rồi anh duyệt mới merge.</li>
+  <li><strong>Board sync:</strong> chuyển card sang <code>in_progress</code> khi bắt đầu, <code>done</code> khi PR merge và evidence có trong <code>evidence/</code>.</li>
+  <li><strong>Test offline là mặc định</strong> (server giả cục bộ như <code>verify.test.ts</code>). Chỉ các script evidence (crawl mainnet, staged attack testnet) mới chạm mạng thật.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="evidence">9. Ma trận evidence (SOW 6.1)</h2>
+<table>
+<thead><tr><th>Deliverable</th><th>Card</th><th>Artifact</th><th>Nơi lưu</th></tr></thead>
+<tbody>
+<tr><td>Repo</td><td>W1</td><td>URL public + CI xanh</td><td>github.com/payeecheck/payeecheck</td></tr>
+<tr><td>D1 Directory</td><td>D1a, D1c</td><td>≥20 address / ≥10 domain kèm proof; log re-check</td><td><code>evidence/directory.json</code>, <code>/v1/directory</code>, journalctl</td></tr>
+<tr><td>D1 Self-registration</td><td>D1b</td><td>3 test + video đăng ký demo-biz</td><td>CI log, video</td></tr>
+<tr><td>D2 Check engine</td><td>D2a</td><td>Test report 4 case</td><td>CI log</td></tr>
+<tr><td>D2 Poisoning</td><td>D2b</td><td>Tx hash testnet + output cảnh báo</td><td><code>evidence/poisoning.json</code></td></tr>
+<tr><td>D3 API</td><td>D3a</td><td>URL API + docs, curl mẫu</td><td><code>https://&lt;domain&gt;/docs</code></td></tr>
+<tr><td>D3 Widget</td><td>D3b</td><td>Video ví demo (verified + lookalike)</td><td>video</td></tr>
+<tr><td>D3 Lookup</td><td>D3c</td><td>URL công khai</td><td><code>https://&lt;domain&gt;/</code></td></tr>
+<tr><td>Feedback &amp; report</td><td>Evidence</td><td>Tóm tắt ≥3 phản hồi, final report</td><td>Google Doc gửi Chapter Lead</td></tr>
+</tbody>
+</table>
+
+<h2>10. Việc tiếp theo ngay sau khi anh duyệt</h2>
+<ol>
+  <li>Anh trả lời Q1–Q7 (hoặc "theo đề xuất").</li>
+  <li>Merge <code>feat/d1a-toml-home-domain-check</code>, thêm CI (W1 xong).</li>
+  <li>Làm D1a store + mở rộng seed, trực tiếp trên đường găng.</li>
+  <li>Song song: anh mua domain + đặt lịch Chapter demo.</li>
+</ol>
+
+<footer>Bản nháp nội bộ để review. Số liệu crawl lấy từ lần chạy <code>node dist/crawl.js</code> ngày 2026-12-06 trên Horizon mainnet, có thể thay đổi theo ngày. Ước lượng tính bằng ngày công của 1 dev.</footer>
+</main>
+</body>
+</html>
