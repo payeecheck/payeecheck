@@ -1,0 +1,16 @@
+[Unit]
+Description=PayeeCheck SQLite backup
+
+[Service]
+Type=oneshot
+User=payeecheck
+Group=payeecheck
+EnvironmentFile=/etc/payeecheck/env
+ExecStart=/opt/payeecheck/deploy/backup.sh
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadWritePaths=/var/lib/payeecheck
