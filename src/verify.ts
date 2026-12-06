@@ -8,6 +8,8 @@ export interface DirectoryEntry {
   homeDomain: string | null;
   checkedAt: string;
   verified: boolean;
+  // Set when Horizon could not be queried for this address: "could not check", not "not verified".
+  checkError?: string;
 }
 
 export interface VerifyOptions {
@@ -29,10 +31,11 @@ export async function verifyDomain(domain: string, opts: VerifyOptions): Promise
   const entries: DirectoryEntry[] = [];
   for (const address of listed) {
     let homeDomain: string | null = null;
+    let checkError: string | undefined;
     try {
       homeDomain = (await server.loadAccount(address)).home_domain ?? null;
     } catch (e) {
-      if (!(e instanceof NotFoundError)) throw e;
+      if (!(e instanceof NotFoundError)) checkError = e instanceof Error ? e.message : String(e);
     }
     entries.push({
       address,
@@ -41,7 +44,8 @@ export async function verifyDomain(domain: string, opts: VerifyOptions): Promise
       tomlUrl,
       homeDomain,
       checkedAt: new Date().toISOString(),
-      verified: homeDomain?.toLowerCase() === domain.toLowerCase(),
+      verified: !checkError && homeDomain?.toLowerCase() === domain.toLowerCase(),
+      ...(checkError && { checkError }),
     });
   }
   return entries;
