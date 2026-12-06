@@ -1,6 +1,10 @@
 # payeecheck
 Payee verification layer for stablecoin payments on Stellar
 
+## Stack
+
+Node.js 24 and TypeScript, compiled with `tsc`. The directory lives in a single SQLite file through the built-in `node:sqlite`, and tests use `node:test`. The only runtime dependency is `@stellar/stellar-sdk`.
+
 ## Development
 
 Requires Node.js 24 or later.
@@ -15,4 +19,16 @@ Test:
 
 ```sh
 npm test
+```
+
+Crawl the domains in `seed-domains.txt` (or the ones given as arguments) against mainnet Horizon and store them in the SQLite file at `PAYEECHECK_DB` (default `./payeecheck.db`). `--dry-run` prints the entries as JSON instead of writing them:
+
+```sh
+node dist/crawl.js [--dry-run] [domain ...]
+```
+
+Export the verified entries with their proof:
+
+```sh
+node dist/export.js > evidence/directory.json
 ```
