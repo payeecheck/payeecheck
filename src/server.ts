@@ -10,6 +10,7 @@ import { Keypair, Networks } from '@stellar/stellar-sdk';
 import { check, type CheckDeps, type CheckInput } from './check.js';
 import { listDirectory } from './directory.js';
 import { logger } from './logger.js';
+import { renderLookupPage } from './lookup-page.js';
 import { findLookalike, paymentHistory, type PoisoningFinding } from './poison.js';
 import { createChallenge, normalizeDomain, register, verifyChallenge, type ProofDeps, type Sep10Entry } from './sep10.js';
 import { openStore } from './store.js';
@@ -194,9 +195,9 @@ function rateLimiter(now: () => number) {
   };
 }
 
-function rateClass(path: string): [string, number] | null {
+function rateClass(path: string, url: URL): [string, number] | null {
   if (path.startsWith('/v1/register/')) return ['register', 10];
-  if (path.startsWith('/v1/')) return ['api', 60];
+  if (path.startsWith('/v1/') || (path === '/' && url.searchParams.has('address'))) return ['api', 60];
   return null;
 }
 
@@ -362,6 +363,14 @@ export function createServer(deps: ServerDeps): Server {
 
     'GET /docs': ({ res }) => sendFile(res, 'docs.html'),
     'GET /openapi.json': ({ res }) => sendFile(res, 'openapi.json'),
+
+    'GET /': async ({ res, url }) => {
+      const address = url.searchParams.get('address')?.trim() || undefined;
+      const sender = url.searchParams.get('sender')?.trim() || undefined;
+      const result = address ? await check(db, { recipient: address, sender }, checkDeps()) : undefined;
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(renderLookupPage({ address, sender, result }));
+    },
   };
 
   async function dispatch({ req, res, url }: Ctx, ip: string): Promise<void> {
@@ -381,7 +390,7 @@ export function createServer(deps: ServerDeps): Server {
       }
     }
 
-    const limit = rateClass(path);
+    const limit = rateClass(path, url);
     if (limit && !allow(`${limit[0]}:${ip}`, limit[1])) {
       res.setHeader('retry-after', String(Math.ceil(60 / limit[1])));
       throw new HttpError(429, 'rate_limited', 'too many requests, slow down');

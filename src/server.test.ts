@@ -88,6 +88,8 @@ function registerServer(lookupHost: ServerDeps['lookupHost'], txt: Record<string
   };
 }
 
+const attr = (html: string, name: string) => html.match(new RegExp(`${name}="([^"]*)"`))?.[1];
+
 test('1 GET /healthz returns 200 {ok:true}', async (t) => {
   const { base } = await start(t);
   const res = await fetch(`${base}/healthz`);
@@ -165,6 +167,42 @@ test('5 batch with 1001 rows or a body over 1 MB is rejected with 413', async (t
 
   const huge = await post('/v1/check/batch', 'x'.repeat(1_048_577), 'text/csv');
   assert.equal(huge.status, 413);
+});
+
+test('6 lookup page data-status/data-reasons match the API for verified, lookalike and unknown', async (t) => {
+  const victim = Keypair.random().publicKey();
+  const known = Keypair.random().publicKey();
+  const attacker = Keypair.random().publicKey();
+  const { base, db } = await start(t, {
+    poisoningFor: async (sender) => (recipient) =>
+      sender === victim && recipient === attacker ? { code: 'lookalike', similar_to: known, tiny_inbound_tx: 'abc123' } : null,
+  });
+  const verified = seed(db);
+
+  for (const address of [verified, attacker, Keypair.random().publicKey()]) {
+    const qs = `sender=${victim}`;
+    const api = (await (await fetch(`${base}/v1/check?recipient=${address}&${qs}`)).json()) as CheckResult;
+    const page = await fetch(`${base}/?address=${address}&${qs}`);
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.equal(attr(html, 'data-status'), api.status);
+    assert.equal(attr(html, 'data-reasons'), api.reasons.map((r) => r.code).join(','));
+    assert.match(html, /role="status"/);
+  }
+  const lookalike = await (await fetch(`${base}/?address=${attacker}&sender=${victim}`)).text();
+  assert.equal(attr(lookalike, 'data-reasons'), 'unknown,lookalike');
+  assert.ok(lookalike.includes(known));
+});
+
+test('7 lookup page escapes a hostile address param', async (t) => {
+  const { base } = await start(t);
+  const hostile = '"><script>alert(1)</script><img src=x onerror=alert(2)>';
+  const html = await (await fetch(`${base}/?address=${encodeURIComponent(hostile)}`)).text();
+  assert.ok(!html.includes('<script>alert(1)'));
+  assert.ok(!html.includes('<img src=x'));
+  assert.ok(html.includes('&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.equal(attr(html, 'data-status'), 'warning');
+  assert.equal(attr(html, 'data-reasons'), 'invalid');
 });
 
 test('8 register e2e: challenge -> sign -> verify with DNS TXT proof -> check returns verified', async (t) => {
