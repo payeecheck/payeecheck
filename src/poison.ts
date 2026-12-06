@@ -16,7 +16,7 @@ export interface PoisoningOptions {
 const TINY_AMOUNT = 0.01;
 const { OperationResponseType: Op } = Horizon.HorizonApi;
 
-type PaymentRecord = Awaited<ReturnType<ReturnType<Horizon.Server['payments']>['call']>>['records'][number];
+export type PaymentRecord = Awaited<ReturnType<ReturnType<Horizon.Server['payments']>['call']>>['records'][number];
 
 export async function checkPoisoning(
   horizonUrl: string,
@@ -24,7 +24,10 @@ export async function checkPoisoning(
   recipient: string,
   opts: PoisoningOptions = {},
 ): Promise<PoisoningFinding | null> {
-  const history = await paymentHistory(horizonUrl, sender, opts);
+  return findLookalike(await paymentHistory(horizonUrl, sender, opts), sender, recipient);
+}
+
+export function findLookalike(history: PaymentRecord[], sender: string, recipient: string): PoisoningFinding | null {
   const known = new Set<string>();
   let tinyInbound: string | undefined;
 
@@ -46,7 +49,7 @@ export async function checkPoisoning(
 }
 
 // Newest first, until maxRecords or records older than maxAgeDays. An unfunded sender has no history.
-async function paymentHistory(horizonUrl: string, sender: string, opts: PoisoningOptions): Promise<PaymentRecord[]> {
+export async function paymentHistory(horizonUrl: string, sender: string, opts: PoisoningOptions = {}): Promise<PaymentRecord[]> {
   const maxRecords = opts.maxRecords ?? 1000;
   const since = Date.now() - (opts.maxAgeDays ?? 90) * 86_400_000;
   const server = new Horizon.Server(horizonUrl, { allowHttp: opts.allowHttp ?? false });

@@ -7,6 +7,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "start": "node dist/server.js",
     "test": "LOG_LEVEL=silent node --test \"dist/*.test.js\"",
     "lint:no-console": "! grep -rn --include='*.ts' 'console\\.' src"
   },

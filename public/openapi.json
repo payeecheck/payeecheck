@@ -1,0 +1,200 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PayeeCheck API",
+    "version": "1.0.0",
+    "description": "Payee verification for Stellar payments. Human docs: /docs"
+  },
+  "paths": {
+    "/v1/check": {
+      "get": {
+        "summary": "Check one recipient address",
+        "parameters": [
+          { "name": "recipient", "in": "query", "required": true, "schema": { "type": "string", "maxLength": 256 }, "description": "G… or M… address" },
+          { "name": "sender", "in": "query", "schema": { "type": "string" }, "description": "Sender G… address; enables lookalike detection" },
+          { "name": "expected_domain", "in": "query", "schema": { "type": "string", "maxLength": 253 } }
+        ],
+        "responses": {
+          "200": { "description": "Check result", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CheckResult" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/check/batch": {
+      "post": {
+        "summary": "Check up to 1000 recipients (JSON or CSV, body ≤ 1 MB)",
+        "parameters": [
+          { "name": "sender", "in": "query", "schema": { "type": "string" }, "description": "Sender for CSV bodies (JSON bodies use the sender field)" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["recipients"],
+                "properties": {
+                  "sender": { "type": "string" },
+                  "recipients": {
+                    "type": "array",
+                    "maxItems": 1000,
+                    "items": {
+                      "oneOf": [
+                        { "type": "string" },
+                        {
+                          "type": "object",
+                          "required": ["recipient"],
+                          "properties": { "recipient": { "type": "string" }, "expected_domain": { "type": "string" } }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "text/csv": {
+              "schema": { "type": "string", "description": "Columns recipient[,expected_domain]; header row optional" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One result per row, same order",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/CheckResult" } } } }
+          },
+          "400": { "$ref": "#/components/responses/Error" },
+          "413": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/directory": {
+      "get": {
+        "summary": "All verified entries with their proof",
+        "responses": {
+          "200": {
+            "description": "Directory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "address": { "type": "string" },
+                      "domain": { "type": "string" },
+                      "org_name": { "type": ["string", "null"] },
+                      "proof": { "type": "object" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/register/challenge": {
+      "post": {
+        "summary": "Get a SEP-10 challenge to prove you own an account",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["account", "domain"],
+                "properties": { "account": { "type": "string" }, "domain": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Unsigned challenge transaction (valid 5 minutes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "transaction": { "type": "string" }, "network_passphrase": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/register/verify": {
+      "post": {
+        "summary": "Submit the signed challenge; the domain must list the account in stellar.toml or a DNS TXT record",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["transaction", "domain"],
+                "properties": { "transaction": { "type": "string" }, "domain": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Registered and verified" },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/healthz": {
+      "get": { "summary": "Liveness and database check", "responses": { "200": { "description": "{\"ok\":true}" } } }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Reason": {
+        "type": "object",
+        "required": ["code"],
+        "properties": {
+          "code": { "enum": ["invalid", "unknown", "revoked", "recently_changed", "domain_mismatch", "lookalike"] },
+          "since": { "type": "string", "format": "date-time" },
+          "expected": { "type": "string" },
+          "similar_to": { "type": "string" },
+          "tiny_inbound_tx": { "type": "string" }
+        }
+      },
+      "CheckResult": {
+        "type": "object",
+        "required": ["recipient", "status", "org_name", "domain", "reasons", "checked_at"],
+        "properties": {
+          "recipient": { "type": "string" },
+          "muxed": { "type": "string" },
+          "status": { "enum": ["verified", "warning"] },
+          "org_name": { "type": ["string", "null"] },
+          "domain": { "type": ["string", "null"] },
+          "reasons": { "type": "array", "items": { "$ref": "#/components/schemas/Reason" } },
+          "checked_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "responses": {
+      "Error": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+    }
+  }
+}

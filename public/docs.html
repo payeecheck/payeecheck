@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PayeeCheck API</title>
+<style>
+  body { font: 16px/1.55 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+  pre { background: #f4f4f4; padding: .75rem 1rem; overflow-x: auto; border-radius: 4px; font-size: .875rem; }
+  code { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; border-bottom: 1px solid #ddd; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #ddd; padding: .4rem .6rem; text-align: left; vertical-align: top; }
+</style>
+</head>
+<body>
+<h1>PayeeCheck API</h1>
+<p>Check who a Stellar address belongs to before you pay it. Base URL is this host; examples use <code>https://$HOST</code>.
+Machine-readable spec: <a href="/openapi.json">/openapi.json</a>. No API key needed.</p>
+
+<ul>
+  <li><a href="#check">GET /v1/check</a></li>
+  <li><a href="#batch">POST /v1/check/batch</a></li>
+  <li><a href="#directory">GET /v1/directory</a></li>
+  <li><a href="#register">POST /v1/register/challenge, /v1/register/verify</a></li>
+  <li><a href="#reasons">Reason codes</a></li>
+  <li><a href="#errors">Errors and limits</a></li>
+</ul>
+
+<h2 id="check">GET /v1/check</h2>
+<p>Query parameters: <code>recipient</code> (required, G… or M…), <code>sender</code> (optional, your G… address; enables lookalike detection against your payment history), <code>expected_domain</code> (optional).</p>
+<pre>curl 'https://$HOST/v1/check?recipient=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN'</pre>
+<pre>{
+  "recipient": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+  "status": "verified",
+  "org_name": "Circle",
+  "domain": "circle.com",
+  "reasons": [],
+  "checked_at": "2026-12-07T12:00:00.000Z"
+}</pre>
+<p><code>status</code> is <code>verified</code> when there are no reasons, otherwise <code>warning</code>. A muxed (M…) recipient is decoded to its G… base account and echoed back as <code>muxed</code>.</p>
+<p>A warning with a lookalike:</p>
+<pre>{
+  "recipient": "GBXK…7QZP",
+  "status": "warning",
+  "org_name": null,
+  "domain": null,
+  "reasons": [
+    { "code": "unknown" },
+    { "code": "lookalike", "similar_to": "GBXK…AQZP", "tiny_inbound_tx": "9f2c…e1" }
+  ],
+  "checked_at": "2026-12-07T12:00:00.000Z"
+}</pre>
+
+<h2 id="batch">POST /v1/check/batch</h2>
+<p>Up to 1000 rows, body at most 1 MB. Returns a JSON array with one result per row, in the same order. The sender's payment history is fetched once per batch.</p>
+<p>JSON body: <code>recipients</code> is an array of addresses or of <code>{recipient, expected_domain?}</code> objects.</p>
+<pre>curl -X POST 'https://$HOST/v1/check/batch' \
+  -H 'content-type: application/json' \
+  -d '{"sender":"GSENDER…","recipients":["GA5Z…KZVN",{"recipient":"GB3K…","expected_domain":"circle.com"}]}'</pre>
+<p>CSV body: columns <code>recipient[,expected_domain]</code>, header row optional. Pass the sender as a query parameter.</p>
+<pre>curl -X POST 'https://$HOST/v1/check/batch?sender=GSENDER…' \
+  -H 'content-type: text/csv' --data-binary @payout.csv</pre>
+<pre>[
+  { "recipient": "GA5Z…KZVN", "status": "verified", "org_name": "Circle", "domain": "circle.com", "reasons": [], "checked_at": "…" },
+  { "recipient": "GB3K…", "status": "warning", "org_name": null, "domain": null, "reasons": [{ "code": "unknown" }], "checked_at": "…" }
+]</pre>
+
+<h2 id="directory">GET /v1/directory</h2>
+<p>All verified entries with the proof each was verified by.</p>
+<pre>curl 'https://$HOST/v1/directory'</pre>
+<pre>[
+  {
+    "address": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "domain": "circle.com",
+    "org_name": "Circle",
+    "proof": { "toml_url": "https://circle.com/.well-known/stellar.toml", "home_domain": "circle.com", "checked_at": "…" }
+  },
+  {
+    "address": "GDEMO…",
+    "domain": "demo-biz.example",
+    "org_name": null,
+    "proof": { "method": "dns_txt", "challenge_tx_hash": "…", "checked_at": "…" }
+  }
+]</pre>
+
+<h2 id="register">Register your own address (SEP-10)</h2>
+<p>A business proves it controls an account by signing a SEP-10 challenge, and proves it controls the domain by listing the account in <code>https://DOMAIN/.well-known/stellar.toml</code> (<code>ACCOUNTS</code>) or by a DNS TXT record <code>payeecheck-verification=G…</code> on the domain. Domains that resolve to private, loopback or link-local addresses are refused.</p>
+<p>1. Get a challenge (valid 5 minutes):</p>
+<pre>curl -X POST 'https://$HOST/v1/register/challenge' \
+  -H 'content-type: application/json' \
+  -d '{"account":"GYOURACCOUNT…","domain":"demo-biz.example"}'</pre>
+<pre>{ "transaction": "AAAAAgAAAA…", "network_passphrase": "Test SDF Network ; September 2015" }</pre>
+<p>2. Sign <code>transaction</code> with the account's key (wallet or SDK), then submit it:</p>
+<pre>curl -X POST 'https://$HOST/v1/register/verify' \
+  -H 'content-type: application/json' \
+  -d '{"transaction":"AAAAAgAAAA…signed…","domain":"demo-biz.example"}'</pre>
+<pre>{
+  "address": "GYOURACCOUNT…",
+  "domain": "demo-biz.example",
+  "source": "sep10",
+  "proof": { "method": "dns_txt", "challenge_tx_hash": "…", "checked_at": "…" },
+  "verified": true,
+  "event": "added"
+}</pre>
+<p>Errors: 401 <code>bad_signature</code> (not signed by the account, expired or tampered), 422 <code>missing_proof</code> (no toml or TXT listing), 422 <code>private_address</code> (domain resolves to a non-public IP), 503 <code>registration_disabled</code> (server has no signing key).</p>
+
+<h2 id="reasons">Reason codes</h2>
+<table>
+  <thead><tr><th>Code</th><th>Extra fields</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>invalid</code></td><td></td><td>Not a valid Stellar address (bad format or checksum).</td></tr>
+    <tr><td><code>unknown</code></td><td></td><td>Valid address, but no organisation has proved it owns it.</td></tr>
+    <tr><td><code>revoked</code></td><td></td><td>Was verified, but its domain no longer lists it.</td></tr>
+    <tr><td><code>recently_changed</code></td><td><code>since</code></td><td>The domain's verified address changed in the last 30 days. Confirm with the payee.</td></tr>
+    <tr><td><code>domain_mismatch</code></td><td><code>expected</code></td><td>The address belongs to a different domain than <code>expected_domain</code>.</td></tr>
+    <tr><td><code>lookalike</code></td><td><code>similar_to</code>, <code>tiny_inbound_tx</code>?</td><td>Looks like an address the sender has paid before (same first and last characters) but is not it. <code>tiny_inbound_tx</code> is set when this address sent the sender a tiny payment, the usual address-poisoning bait.</td></tr>
+  </tbody>
+</table>
+
+<h2 id="errors">Errors and limits</h2>
+<p>Errors are JSON: <code>{"error":{"code":"bad_request","message":"recipient is required"}}</code>.</p>
+<table>
+  <thead><tr><th>Status</th><th>When</th></tr></thead>
+  <tbody>
+    <tr><td>400</td><td>Missing or malformed input.</td></tr>
+    <tr><td>401</td><td>SEP-10 signature check failed.</td></tr>
+    <tr><td>404</td><td>Unknown route.</td></tr>
+    <tr><td>413</td><td>Batch over 1000 rows or body over 1 MB.</td></tr>
+    <tr><td>422</td><td>Registration proof missing or domain not public.</td></tr>
+    <tr><td>429</td><td>Rate limit: 60 requests/minute per IP on <code>/v1/*</code>, 10/minute on <code>/v1/register/*</code>. See <code>Retry-After</code>.</td></tr>
+    <tr><td>503</td><td>Registration not configured.</td></tr>
+  </tbody>
+</table>
+<p>CORS is open (<code>Access-Control-Allow-Origin: *</code>) on <code>/v1/check</code> and <code>/v1/check/batch</code>, so wallets can call them from the browser. The embeddable widget is at <a href="/static/payee-check.js">/static/payee-check.js</a>.</p>
+</body>
+</html>
