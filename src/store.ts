@@ -25,7 +25,12 @@ export function openStore(path: string): DatabaseSync {
   return db;
 }
 
+export function tomlProof(e: DirectoryEntry): string {
+  return JSON.stringify({ toml_url: e.tomlUrl, home_domain: e.homeDomain, checked_at: e.checkedAt });
+}
+
 // An address gets an event only the first time it is seen verified; later runs just refresh the row.
+// Entries Horizon could not check are left alone.
 // Another domain listing a verified address (e.g. centre.io listing Circle's issuer) does not replace it.
 export function upsertEntries(db: DatabaseSync, entries: DirectoryEntry[], kind: 'seeded' | 'added'): void {
   const upsert = db.prepare(`
@@ -42,8 +47,8 @@ export function upsertEntries(db: DatabaseSync, entries: DirectoryEntry[], kind:
   db.exec('BEGIN');
   try {
     for (const e of entries) {
-      const proof = JSON.stringify({ toml_url: e.tomlUrl, home_domain: e.homeDomain, checked_at: e.checkedAt });
-      upsert.run(e.address, e.domain, e.orgName, proof, e.verified ? 1 : 0, e.checkedAt);
+      if (e.checkError) continue;
+      upsert.run(e.address, e.domain, e.orgName, tomlProof(e), e.verified ? 1 : 0, e.checkedAt);
       if (e.verified && !hasEvent.get(e.address)) addEvent.run(e.address, e.domain, kind, e.checkedAt);
     }
     db.exec('COMMIT');
