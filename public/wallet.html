@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PayeeCheck demo wallet (TESTNET)</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  .banner { background: #fff3cd; border: 1px solid #c9a227; padding: .4em .8em; border-radius: 6px; font-weight: 600; }
+  [hidden] { display: none !important; }
+  label { display: block; margin-top: 1rem; font-weight: 600; }
+  input[type=text], input[type=number] { width: 100%; box-sizing: border-box; padding: .5em; font: inherit; font-family: ui-monospace, monospace; }
+  payee-check { margin-top: .6rem; }
+  .ack { font-weight: normal; }
+  button { margin-top: 1rem; padding: .6em 1.2em; font: inherit; }
+  #account, #out { word-break: break-all; }
+  footer { margin-top: 3rem; font-size: .85em; color: #555; border-top: 1px solid #ddd; padding-top: .6rem; }
+</style>
+</head>
+<body>
+<p class="banner">TESTNET demo. No real funds.</p>
+<h1>Send XLM</h1>
+
+<button id="connect" type="button">Connect Freighter</button>
+<p id="account" role="status" aria-live="polite"></p>
+
+<form id="send">
+  <label for="recipient">Recipient address</label>
+  <input id="recipient" type="text" autocomplete="off" spellcheck="false" placeholder="G…">
+  <payee-check id="check"></payee-check>
+
+  <label for="amount">Amount (XLM)</label>
+  <input id="amount" type="number" min="0.0000001" step="0.0000001" inputmode="decimal">
+
+  <label class="ack" id="ack-row" hidden><input id="ack" type="checkbox"> I understand the risk and want to send anyway</label>
+
+  <button id="submit" type="submit" disabled>Sign &amp; send</button>
+</form>
+<p id="out" role="status" aria-live="polite"></p>
+
+<footer>
+  The SOW names the wallet "Varial (formerly Freighter)". This page uses the Freighter extension API
+  (<code>@stellar/freighter-api</code>); confirm the wallet's current name before the demo.
+</footer>
+
+<script type="module">
+import './payee-check.js';
+import freighter from 'https://esm.sh/@stellar/freighter-api@6.0.1';
+import { Horizon, TransactionBuilder, Operation, Asset, Networks, BASE_FEE } from 'https://cdn.jsdelivr.net/npm/@stellar/stellar-sdk@17.5.0/+esm';
+
+const HORIZON = 'https://horizon-testnet.stellar.org';
+const $ = (id) => document.getElementById(id);
+const check = $('check');
+let address = '';
+let result = null;
+
+function say(el, text, link) {
+  el.replaceChildren(text);
+  if (link) {
+    const a = document.createElement('a');
+    a.href = link;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = 'View on stellar.expert';
+    el.append(' ', a);
+  }
+}
+
+function update() {
+  const risky = result && (result.error || result.status !== 'verified');
+  $('ack-row').hidden = !risky;
+  const amountOk = Number($('amount').value) > 0;
+  $('submit').disabled = !address || !result || !amountOk || (risky && !$('ack').checked);
+}
+
+$('connect').addEventListener('click', async () => {
+  const { isConnected } = await freighter.isConnected();
+  if (!isConnected) {
+    say($('account'), 'Freighter is not installed. Install it from freighter.app, switch it to Testnet, then reload this page.');
+    return;
+  }
+  const access = await freighter.requestAccess();
+  if (access.error) return say($('account'), `Freighter refused access: ${access.error.message ?? access.error}`);
+  const net = await freighter.getNetwork();
+  if (net.networkPassphrase !== Networks.TESTNET) {
+    say($('account'), 'Freighter is not on Testnet. Switch the network to Testnet in Freighter, then connect again.');
+    return;
+  }
+  address = access.address;
+  say($('account'), `Connected: ${address}`);
+  check.setAttribute('sender', address);
+  result = null;
+  update();
+});
+
+$('recipient').addEventListener('input', (e) => {
+  result = null;
+  $('ack').checked = false;
+  check.setAttribute('recipient', e.target.value.trim());
+  update();
+});
+
+check.addEventListener('payeecheck:result', (e) => {
+  result = e.detail;
+  $('ack').checked = false;
+  update();
+});
+
+$('amount').addEventListener('input', update);
+$('ack').addEventListener('change', update);
+
+$('send').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if ($('submit').disabled) return;
+  $('submit').disabled = true;
+  try {
+    say($('out'), 'Building transaction…');
+    const server = new Horizon.Server(HORIZON);
+    const account = await server.loadAccount(address);
+    const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.payment({ destination: $('recipient').value.trim(), asset: Asset.native(), amount: $('amount').value }))
+      .setTimeout(180)
+      .build();
+    say($('out'), 'Waiting for Freighter signature…');
+    const signed = await freighter.signTransaction(tx.toXDR(), { networkPassphrase: Networks.TESTNET, address });
+    if (signed.error) throw new Error(signed.error.message ?? String(signed.error));
+    say($('out'), 'Submitting…');
+    const res = await server.submitTransaction(TransactionBuilder.fromXDR(signed.signedTxXdr, Networks.TESTNET));
+    say($('out'), `Sent. Transaction ${res.hash}`, `https://stellar.expert/explorer/testnet/tx/${res.hash}`);
+  } catch (err) {
+    const codes = err?.response?.data?.extras?.result_codes;
+    say($('out'), `Failed: ${codes ? JSON.stringify(codes) : err.message ?? err}`);
+  } finally {
+    update();
+  }
+});
+</script>
+</body>
+</html>
