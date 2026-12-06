@@ -7,13 +7,15 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "node --test \"dist/*.test.js\""
+    "test": "LOG_LEVEL=silent node --test \"dist/*.test.js\"",
+    "lint:no-console": "! grep -rn --include='*.ts' --exclude=crawl.ts 'console\\.' src"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
     "typescript": "7.0.2"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "17.5.0"
+    "@stellar/stellar-sdk": "17.5.0",
+    "pino": "10.4.0"
   }
 }
