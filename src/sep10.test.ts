@@ -162,3 +162,50 @@ test('default deps reject ports, IP literals and single-label hosts before any f
   }
   assert.equal(dnsCalls, 0);
 });
+
+test('DNS rebinding: a host resolving to 10.0.0.1 is refused at connect time, proof not ok', async () => {
+  const account = Keypair.random().publicKey();
+  let connections = 0;
+  const srv = createServer((_req, res) => res.end(`ACCOUNTS = ["${account}"]\n`));
+  srv.on('connection', () => connections++);
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const port = (srv.address() as AddressInfo).port;
+  // even a later answer pointing at the live listener must never be reached: 10.0.0.1 is rejected first
+  const resolveHost = async () => [{ address: '10.0.0.1', family: 4 }, { address: '127.0.0.1', family: 4 }];
+  try {
+    const proof = await checkDomainProof(`rebind.example:${port}`, account, {
+      resolveHost,
+      resolveTxt: txtFor({}),
+      allowHttp: true,
+      timeoutMs: 500,
+    });
+    assert.equal(proof.ok, false);
+    assert.equal(proof.blockedAddress, '10.0.0.1');
+    assert.equal(!proof.ok && proof.tomlUnreachable, true);
+    assert.equal(connections, 0);
+
+    // same host, clean answer: the custom lookup connects, and allowHttp (tests) lets loopback through
+    const ok = await checkDomainProof(`rebind.example:${port}`, account, {
+      resolveHost: async () => [{ address: '127.0.0.1', family: 4 }],
+      resolveTxt: txtFor({}),
+      allowHttp: true,
+      timeoutMs: 500,
+    });
+    assert.deepEqual(ok, { ok: true, method: 'toml' });
+    assert.equal(connections, 1);
+  } finally {
+    srv.closeAllConnections();
+    srv.close();
+  }
+});
+
+test('production mode blocks loopback in the socket lookup too', async () => {
+  const account = Keypair.random().publicKey();
+  const proof = await checkDomainProof('internal.example', account, {
+    resolveHost: async () => [{ address: '127.0.0.1', family: 4 }],
+    resolveTxt: txtFor({}),
+    timeoutMs: 500,
+  });
+  assert.equal(proof.ok, false);
+  assert.equal(proof.blockedAddress, '127.0.0.1');
+});
