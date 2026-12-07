@@ -1,8 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { lookup as dnsLookup } from 'node:dns/promises';
 import { readFile } from 'node:fs/promises';
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { BlockList, isIP } from 'node:net';
 import { extname, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +12,7 @@ import { renderLookupPage } from './lookup-page.js';
 import { findLookalike, paymentHistory, type PoisoningFinding } from './poison.js';
 import { createChallenge, normalizeDomain, register, verifyChallenge, type ProofDeps, type Sep10Entry } from './sep10.js';
 import { openStore } from './store.js';
+import { PrivateAddressError } from './toml-fetch.js';
 
 const log = logger.child({ component: 'server' });
 
@@ -27,7 +26,6 @@ export interface ServerDeps {
   homeDomain?: string;
   now?: () => Date;
   poisoningFor?: (sender: string) => Promise<PoisoningScorer>;
-  lookupHost?: (host: string) => Promise<{ address: string }[]>;
   proofDeps?: ProofDeps;
 }
 
@@ -46,20 +44,6 @@ const CONTENT_TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.txt': 'text/plain; charset=utf-8',
 };
-
-const PRIVATE_RANGES = new BlockList();
-for (const [net, prefix] of [
-  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
-  ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4],
-] as const) PRIVATE_RANGES.addSubnet(net, prefix, 'ipv4');
-for (const [net, prefix] of [
-  ['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
-] as const) PRIVATE_RANGES.addSubnet(net, prefix, 'ipv6');
-
-export function isPrivateAddress(address: string): boolean {
-  const family = isIP(address);
-  return family === 0 || PRIVATE_RANGES.check(address, family === 6 ? 'ipv6' : 'ipv4');
-}
 
 class HttpError extends Error {
   constructor(
@@ -179,15 +163,25 @@ function clientIp(req: IncomingMessage): string {
   return peer;
 }
 
-function rateLimiter(now: () => number) {
+const MAX_BUCKETS = 10_000;
+
+// Each hit moves its key to the end of the Map, so past the cap the least recently seen 10% are dropped
+// and active clients keep their limits.
+export function rateLimiter(now: () => number) {
   const buckets = new Map<string, { tokens: number; at: number }>();
   return (key: string, perMinute: number): boolean => {
     const t = now();
-    // ponytail: wiping all buckets bounds memory but resets every client; use an LRU if this ever triggers
-    if (buckets.size > 10_000 && !buckets.has(key)) buckets.clear();
+    if (buckets.size >= MAX_BUCKETS && !buckets.has(key)) {
+      let drop = MAX_BUCKETS / 10;
+      for (const k of buckets.keys()) {
+        buckets.delete(k);
+        if (--drop === 0) break;
+      }
+    }
     const b = buckets.get(key) ?? { tokens: perMinute, at: t };
     b.tokens = Math.min(perMinute, b.tokens + ((t - b.at) * perMinute) / 60_000);
     b.at = t;
+    buckets.delete(key);
     buckets.set(key, b);
     if (b.tokens < 1) return false;
     b.tokens -= 1;
@@ -201,14 +195,18 @@ function rateClass(path: string, url: URL): [string, number] | null {
   return null;
 }
 
-function persistSep10(db: DatabaseSync, e: Sep10Entry): 'added' | 'replaced' | null {
+// A revoked address proving again for the same domain is restored. Under a new domain it counts as new,
+// so check() still flags it as recently changed.
+function persistSep10(db: DatabaseSync, e: Sep10Entry): 'added' | 'replaced' | 'restored' | null {
   const prev = db.prepare('SELECT domain, verified FROM payees WHERE address = ?').get(e.address) as
     | { domain: string; verified: number }
     | undefined;
   const other = db
     .prepare('SELECT 1 FROM payees WHERE domain = ? AND address != ? AND verified = 1 LIMIT 1')
     .get(e.domain, e.address);
-  const kind = prev?.verified && prev.domain === e.domain ? null : other ? 'replaced' : 'added';
+  const sameDomain = prev?.domain === e.domain;
+  const revoked = sameDomain && !prev.verified && db.prepare('SELECT 1 FROM events WHERE address = ? LIMIT 1').get(e.address);
+  const kind = sameDomain && prev.verified ? null : revoked ? 'restored' : other ? 'replaced' : 'added';
   const at = e.proof.checked_at;
 
   db.exec('BEGIN');
@@ -235,7 +233,6 @@ export function createServer(deps: ServerDeps): Server {
   const horizonUrl = deps.horizonUrl ?? 'https://horizon.stellar.org';
   const networkPassphrase = deps.networkPassphrase ?? Networks.PUBLIC;
   const homeDomain = deps.homeDomain ?? 'localhost';
-  const lookupHost = deps.lookupHost ?? ((host: string) => dnsLookup(host, { all: true, verbatim: true }));
   const poisoningFor =
     deps.poisoningFor ??
     (async (sender: string): Promise<PoisoningScorer> => {
@@ -261,19 +258,6 @@ export function createServer(deps: ServerDeps): Server {
   function sep10(): Keypair {
     if (!deps.sep10Keypair) throw new HttpError(503, 'registration_disabled', 'registration is not configured on this server');
     return deps.sep10Keypair;
-  }
-
-  async function assertPublicHost(domain: string): Promise<void> {
-    let addresses: { address: string }[] = [];
-    try {
-      addresses = await lookupHost(domain);
-    } catch {
-      // no A/AAAA records: nothing to fetch the toml from, DNS TXT may still prove it
-    }
-    const blocked = addresses.find((a) => isPrivateAddress(a.address));
-    if (blocked) {
-      throw new HttpError(422, 'private_address', `${domain} resolves to a non-public address (${blocked.address})`);
-    }
   }
 
   const routes: Record<string, Handler> = {
@@ -346,11 +330,11 @@ export function createServer(deps: ServerDeps): Server {
       } catch (e) {
         throw new HttpError(401, 'bad_signature', (e as Error).message);
       }
-      await assertPublicHost(domain);
       let entry: Sep10Entry;
       try {
         entry = await register({ ...params, domain, deps: deps.proofDeps });
       } catch (e) {
+        if (e instanceof PrivateAddressError) throw new HttpError(422, 'private_address', e.message);
         throw new HttpError(422, 'missing_proof', (e as Error).message);
       }
       const event = persistSep10(db, entry);

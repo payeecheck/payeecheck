@@ -51,9 +51,13 @@ export async function check(db: DatabaseSync, input: CheckInput, deps: CheckDeps
 
   if (!StrKey.isValidEd25519PublicKey(recipient)) return result(null, null, [{ code: 'invalid' }]);
 
-  const row = db.prepare('SELECT domain, org_name, verified FROM payees WHERE address = ?').get(recipient) as
+  const stored = db.prepare('SELECT domain, org_name, verified FROM payees WHERE address = ?').get(recipient) as
     | { domain: string; org_name: string | null; verified: number }
     | undefined;
+  // A row that was never verified (listed in a toml whose home_domain points elsewhere) has no events:
+  // no binding ever existed, so it is unknown and its unproven org and domain are not returned.
+  const row =
+    stored && (stored.verified || db.prepare('SELECT 1 FROM events WHERE address = ? LIMIT 1').get(recipient)) ? stored : undefined;
   const reasons: Reason[] = [];
   if (!row) reasons.push({ code: 'unknown' });
   else if (!row.verified) reasons.push({ code: 'revoked' });

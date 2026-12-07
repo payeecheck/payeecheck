@@ -86,13 +86,25 @@ test('check: one changed character breaks the checksum and is invalid', async ()
   assert.deepEqual(r.reasons, [{ code: 'invalid' }]);
 });
 
-test('check: unverified row is revoked and keeps org and domain', async () => {
+test('check: revoked row (verified before, now verified=0) is revoked and keeps org and domain', async () => {
   const db = openStore(':memory:');
-  const address = seed(db, daysAgo(60), false);
+  const address = seed(db, daysAgo(60));
+  db.prepare('UPDATE payees SET verified = 0 WHERE address = ?').run(address);
+  db.prepare("INSERT INTO events (address, domain, kind, at) VALUES (?, 'circle.com', 'revoked', ?)").run(address, daysAgo(1));
   const r = await check(db, { recipient: address }, deps);
   assert.deepEqual(r.reasons, [{ code: 'revoked' }]);
   assert.equal(r.org_name, 'Circle');
   assert.equal(r.domain, 'circle.com');
+});
+
+test('check: never-verified row (listed, home_domain elsewhere, no events) is unknown, not revoked', async () => {
+  const db = openStore(':memory:');
+  const address = seed(db, daysAgo(60), false);
+  const r = await check(db, { recipient: address }, deps);
+  assert.equal(r.status, 'warning');
+  assert.deepEqual(r.reasons, [{ code: 'unknown' }]);
+  assert.equal(r.org_name, null);
+  assert.equal(r.domain, null);
 });
 
 test('check: expected_domain differing from the payee domain is domain_mismatch', async () => {
