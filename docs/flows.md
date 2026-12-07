@@ -29,8 +29,8 @@ sequenceDiagram
   Note over CLI: empty → kind = seeded<br/>else kind = added
   loop each domain
     CLI->>V: verifyDomain(domain)
-    V->>Web: GET /.well-known/stellar.toml
-    alt toml unreachable or invalid
+    V->>Web: GET /.well-known/stellar.toml (private IPs refused at connect)
+    alt toml unreachable, private IP or invalid
       V-->>CLI: throws
       Note over CLI: log warn crawl.domain_skipped, next domain
     else toml ok
@@ -46,7 +46,7 @@ sequenceDiagram
       end
       V-->>CLI: entries (verified = home_domain matches domain)
       CLI->>DB: upsertEntries(entries, kind) in one transaction
-      Note over DB: skip checkError entries<br/>keep a verified row against another domain's unverified listing<br/>event only for an address's first verification
+      Note over DB: skip checkError entries<br/>keep a verified row against another domain's unverified listing<br/>event only for an address's first verification<br/>(kind added → replaced if the domain already had a verified address with an event)
     end
   end
   CLI->>CLI: log info crawl.completed {listed, verified, verified_domain_count}
@@ -81,7 +81,7 @@ sequenceDiagram
     loop each sep10 row
       R->>P: checkDomainProof(domain, address)
       P->>Net: stellar.toml ACCOUNTS, then DNS TXT
-      alt throws, DNS error other than ENOTFOUND/ENODATA, or toml-proven row with toml unreachable
+      alt throws, DNS error other than ENOTFOUND/ENODATA, or toml-proven row with toml unreachable or on a private IP
         Note over R: log warn recheck.address_skipped, no change
       end
     end
@@ -117,7 +117,7 @@ sequenceDiagram
     E-->>S: warning [invalid]
   else valid
     E->>DB: SELECT domain, org_name, verified FROM payees WHERE address = ?
-    Note over E: no row → unknown<br/>verified = 0 → revoked<br/>verified = 1 → recently_changed query, domain_mismatch
+    Note over E: no row → unknown<br/>verified = 0, no events → unknown<br/>verified = 0 with events → revoked<br/>verified = 1 → recently_changed query, domain_mismatch
     opt sender is a valid G address
       E->>P: poisoning(sender, recipient)
       P->>H: payments for sender, newest first, ≤1000 records / 90 days
@@ -185,17 +185,16 @@ sequenceDiagram
   alt bad or expired signature
     S-->>O: 401
   end
-  S->>DNS: lookup A/AAAA (all)
-  alt any private, loopback, link-local or CGNAT address
-    S-->>O: 422 private_address
-  end
   S->>X: register → checkDomainProof
-  X->>Web: GET stellar.toml (ACCOUNTS lists account?)
+  X->>DNS: lookup A/AAAA inside the toml fetch's socket
+  X->>Web: GET stellar.toml (ACCOUNTS lists account?), only if every address is public
   X->>DNS: TXT payeecheck-verification=<account>
-  alt neither proof
+  alt any private, loopback, link-local, unique-local or CGNAT address
+    S-->>O: 422 private_address
+  else neither proof
     S-->>O: 422 missing_proof (names both)
   else proof ok
-    S->>DB: one transaction: upsert payees (source sep10, verified 1)<br/>plus event added or replaced (none if already verified here)
+    S->>DB: one transaction: upsert payees (source sep10, verified 1)<br/>plus event added, replaced, or restored if revoked for this domain (none if already verified here)
     S-->>O: 200 {address, domain, proof, event}
   end
 ```

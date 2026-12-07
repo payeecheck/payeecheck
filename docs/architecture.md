@@ -44,21 +44,22 @@ One Node.js process serves HTTP. Short-lived CLI processes share the same module
 
 | Module | Role | Talks to |
 |---|---|---|
-| `verify.ts` | Two-way check for one domain: the domain's `stellar.toml` lists the address **and** the account's on-chain `home_domain` points back. | domain (HTTPS), Horizon |
-| `store.ts` | Opens the DB, creates the schema, upserts crawl results and writes first-seen events. | SQLite |
-| `crawl.ts` | CLI. Runs `verifyDomain` for each seed domain and stores the results (`seeded` on an empty DB, `added` afterwards). | verify, store |
+| `verify.ts` | Two-way check for one domain: the domain's `stellar.toml` lists the address **and** the account's on-chain `home_domain` points back. | toml-fetch, Horizon |
+| `toml-fetch.ts` | Fetches a domain's `stellar.toml` (no redirects, 10 s timeout, 100 KB cap) and holds the private-IP guard: the socket's own DNS lookup refuses private, loopback, link-local, unique-local, CGNAT and unspecified addresses. | domain (HTTPS), DNS |
+| `store.ts` | Opens the DB, creates the schema, upserts crawl results and writes first-seen events (`seeded`, `added` or `replaced`). | SQLite |
+| `crawl.ts` | CLI. Runs `verifyDomain` for each seed domain and stores the results (`seeded` on an empty DB, `added` or `replaced` afterwards). | verify, store |
 | `recheck.ts` | CLI, daily. Re-verifies every stored domain and records `revoked`, `restored`, `added` and `replaced` events. Network failures skip; they never revoke. | verify, sep10, SQLite |
 | `export.ts`, `directory.ts` | Verified entries with their proof, as JSON. Shared by the CLI export and `GET /v1/directory`. | SQLite |
-| `sep10.ts` | SEP-10 challenge build/verify plus domain proof (`stellar.toml` ACCOUNTS or DNS TXT). Pure apart from the proof lookups. | domain, DNS |
+| `sep10.ts` | SEP-10 challenge build/verify plus domain proof (`stellar.toml` ACCOUNTS or DNS TXT). Pure apart from the proof lookups. | toml-fetch, DNS |
 | `lookalike.ts` | The lookalike rule: different address, same 4 characters after `G`, same last 4. | none |
 | `poison.ts` | Reads the sender's payment history from Horizon, finds a known payee the recipient imitates, and links a tiny inbound payment if there is one. | Horizon |
 | `check.ts` | The check engine. Returns `verified` or `warning` with reasons. | SQLite, poison |
-| `server.ts` | `node:http` server: routing, rate limits, CORS, request logs, SEP-10 persistence, private-IP guard, static files. | check, poison, sep10, directory, lookup-page, store, logger |
+| `server.ts` | `node:http` server: routing, rate limits, CORS, request logs, SEP-10 persistence, static files. | check, poison, sep10, directory, lookup-page, store, logger |
 | `lookup-page.ts` | Server-rendered HTML for `GET /?address=`. Uses the same `check()` as the API. | check |
 | `logger.ts` | pino root logger: JSON lines on stderr, secret redaction. | stderr |
 | `scripts/stage-poisoning.ts` | Testnet-only evidence script that stages an address-poisoning attack. | Horizon testnet, Friendbot |
 | `public/payee-check.js` | `<payee-check>` Web Component for a wallet's send screen. | `GET /v1/check` |
-| `public/wallet.html` | Testnet demo wallet: signs with Freighter after the check. | API, Freighter, Horizon testnet |
+| `public/wallet.html` | Testnet demo wallet: signs with Freighter after the check. Loads Freighter and the SDK from pinned jsdelivr URLs with SRI. | API, Freighter, Horizon testnet |
 
 ### Module dependencies
 
@@ -79,10 +80,12 @@ flowchart TD
   recheck --> store
   export --> directory
   store --> verify
+  verify --> tomlFetch[toml-fetch]
+  sep10 --> tomlFetch
   server & crawl & recheck --> logger
 ```
 
-`check`, `poison`, `lookalike`, `sep10`, `verify` and `directory` do not log; their callers do (see [logging.md](logging.md)).
+`check`, `poison`, `lookalike`, `sep10`, `verify`, `toml-fetch` and `directory` do not log; their callers do (see [logging.md](logging.md)).
 
 ## HTTP surface
 
@@ -93,7 +96,7 @@ flowchart TD
 | `POST /v1/check/batch` | Up to 1000 rows, JSON or CSV, body ≤ 1 MB. Sender history is fetched once per request. CORS `*`. | 60/min |
 | `GET /v1/directory` | Verified entries with proof. | 60/min |
 | `POST /v1/register/challenge` | Builds a SEP-10 challenge. 503 when `SEP10_SIGNING_SECRET` is unset. | 10/min |
-| `POST /v1/register/verify` | Verifies the signed challenge, rejects private IPs, checks the domain proof, stores the entry. | 10/min |
+| `POST /v1/register/verify` | Verifies the signed challenge, checks the domain proof (422 `private_address` if the domain resolves to a private IP), stores the entry. | 10/min |
 | `GET /` and `GET /?address=` | Lookup page, server-rendered, no JavaScript and no wallet. | 60/min with `address` |
 | `GET /docs`, `GET /openapi.json` | API reference. | none |
 | `GET /static/*` | Files from `public/` (widget, demo wallet). Path traversal returns 404. | none |
@@ -125,6 +128,6 @@ flowchart LR
 | Two-way toml ↔ `home_domain` check | Either side alone can be spoofed: anyone can list any address in a toml, and anyone can set any `home_domain`. | none |
 | Network errors never revoke | One Horizon or DNS blip must not unverify the directory. Only a definite negative revokes: toml fetched without the address, `home_domain` elsewhere, or a SEP-10 proof that the proving lookup (toml or DNS TXT) answered with "not there". | none |
 | `seeded` event kind | Stops the first crawl from flagging the whole directory as "recently changed" for 30 days. | none |
-| In-memory rate limit | One process. The bucket map is cleared past 10k IPs, which resets every client's limit (an LRU is the upgrade, noted in `server.ts`). | More than one process: use a shared store. |
-| Private-IP guard before the proof fetch | Registration fetches a user-supplied domain (SSRF). | The toml fetch resolves DNS again, so DNS rebinding is narrowed, not closed. Pin the checked IP into the fetch to close it. |
+| In-memory rate limit | One process. Past 10k IPs the least recently seen 10% of buckets are evicted, so active clients keep their limits. | More than one process: use a shared store. |
+| Private-IP guard inside the toml fetch's socket lookup | Registration and recheck fetch user-supplied domains (SSRF). Checking the address in the lookup the socket dials closes DNS rebinding: there is no second resolution to race. Covers register, recheck and crawl. | none |
 | Logs on stderr, data on stdout | `export.js > file.json` stays clean; journald collects both streams. | none |

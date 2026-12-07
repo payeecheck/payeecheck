@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",
-    "pino": "10.4.0"
+    "pino": "10.4.0",
+    "smol-toml": "1.9.1"
   }
 }

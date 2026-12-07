@@ -32,7 +32,9 @@ export function tomlProof(e: DirectoryEntry): string {
 // An address gets an event only the first time it is seen verified; later runs just refresh the row.
 // Entries Horizon could not check are left alone.
 // Another domain listing a verified address (e.g. centre.io listing Circle's issuer) does not replace it.
-export function upsertEntries(db: DatabaseSync, entries: DirectoryEntry[], kind: 'seeded' | 'added'): void {
+// In 'added' mode a first-seen address is 'replaced' when its domain already had another verified,
+// recorded address before this call (the same rule as recheck).
+export function upsertEntries(db: DatabaseSync, entries: DirectoryEntry[], mode: 'seeded' | 'added'): void {
   const upsert = db.prepare(`
     INSERT INTO payees (address, domain, org_name, source, proof, verified, checked_at)
     VALUES (?, ?, ?, 'toml', ?, ?, ?)
@@ -43,13 +45,20 @@ export function upsertEntries(db: DatabaseSync, entries: DirectoryEntry[], kind:
   `);
   const hasEvent = db.prepare('SELECT 1 FROM events WHERE address = ? LIMIT 1');
   const addEvent = db.prepare('INSERT INTO events (address, domain, kind, at) VALUES (?, ?, ?, ?)');
+  const hadRecorded = db.prepare(
+    'SELECT 1 FROM payees p WHERE p.domain = ? AND p.verified = 1 AND EXISTS (SELECT 1 FROM events e WHERE e.address = p.address) LIMIT 1',
+  );
+  const kindFor = new Map<string, string>();
+  for (const e of entries) {
+    if (!kindFor.has(e.domain)) kindFor.set(e.domain, mode === 'added' && hadRecorded.get(e.domain) ? 'replaced' : mode);
+  }
 
   db.exec('BEGIN');
   try {
     for (const e of entries) {
       if (e.checkError) continue;
       upsert.run(e.address, e.domain, e.orgName, tomlProof(e), e.verified ? 1 : 0, e.checkedAt);
-      if (e.verified && !hasEvent.get(e.address)) addEvent.run(e.address, e.domain, kind, e.checkedAt);
+      if (e.verified && !hasEvent.get(e.address)) addEvent.run(e.address, e.domain, kindFor.get(e.domain)!, e.checkedAt);
     }
     db.exec('COMMIT');
   } catch (err) {

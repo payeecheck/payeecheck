@@ -90,10 +90,10 @@ The shape depends on `source`. It records how the binding was proven so a review
 | Kind | Meaning | Written by |
 |---|---|---|
 | `seeded` | Address verified during the first crawl into an empty DB. Never counts as a change. | `crawl` via `upsertEntries` |
-| `added` | Address verified for the first time. Recheck and register use it only when the domain had no other verified address; later crawl runs always write `added`. | crawl (later runs), recheck, register |
-| `replaced` | Address verified for the first time, and its domain already had another verified address. The "recently changed" check matches `added` and `replaced` alike (query 2 below). | recheck, register |
+| `added` | Address verified for the first time, and its domain had no other verified address (crawl and recheck: no other verified address with an event). | crawl (later runs), recheck, register |
+| `replaced` | Address verified for the first time, and its domain already had another verified address (crawl and recheck: one with an event). The "recently changed" check matches `added` and `replaced` alike (query 2 below). | crawl (later runs), recheck, register |
 | `revoked` | A verified address lost its proof: dropped from the toml, `home_domain` points elsewhere, or the SEP-10 domain proof is gone. Sets `verified = 0`. | recheck |
-| `restored` | A revoked address proves again. Sets `verified = 1`. | recheck |
+| `restored` | A revoked address proves again (register: for the same domain). Sets `verified = 1`. | recheck, register |
 
 ### Lifecycle of one address
 
@@ -112,18 +112,21 @@ stateDiagram-v2
 Rules that keep the history correct:
 
 1. **First-seen only.** `upsertEntries` writes an event only if the address has no event at all. Re-running crawl adds no events.
-2. **Network errors never revoke.** If a toml cannot be fetched, recheck skips the domain's toml rows. If Horizon fails for one address (`checkError`), recheck and crawl leave that row alone. For a sep10 row, `checkDomainProof` reports `tomlUnreachable` and `dnsUnreachable`. Recheck skips the row on any DNS error other than `ENOTFOUND`/`ENODATA`, and skips a toml-proven row while its toml is unreachable. Only a definite negative from the lookup that proved the entry revokes it.
+2. **Network errors never revoke.** If a toml cannot be fetched (including a domain that resolves to a private address), recheck skips the domain's toml rows. If Horizon fails for one address (`checkError`), recheck and crawl leave that row alone. For a sep10 row, `checkDomainProof` reports `tomlUnreachable` and `dnsUnreachable`. Recheck skips the row on any DNS error other than `ENOTFOUND`/`ENODATA`, and skips a toml-proven row while its toml is unreachable. Only a definite negative from the lookup that proved the entry revokes it.
 3. **A verified row is not overwritten by another domain's unverified listing.** Some domains list addresses that belong to others (for example `centre.io` lists Circle's USDC issuer). The upsert keeps the verified owner.
 4. **One transaction per domain** in recheck, and one per `upsertEntries` call (crawl calls it once per domain). A failure rolls back that unit.
-5. **Re-registering** an address that is already verified for the same domain refreshes the row without adding an event. Registering a revoked address records `added` or `replaced`, not `restored`.
+5. **Re-registering** an address that is already verified for the same domain refreshes the row without adding an event. Registering a revoked address for the same domain records `restored`; for a different domain it records `added` or `replaced`, so the change is still flagged.
 
 ## How the check engine reads the data
 
-`check()` in `src/check.ts` makes at most two queries per recipient.
+`check()` in `src/check.ts` makes at most three queries per recipient (the events lookup only for a `verified = 0` row).
 
 ```sql
 -- 1. current state
 SELECT domain, org_name, verified FROM payees WHERE address = ?;
+
+-- 1b. verified = 0 only: was it ever verified?
+SELECT 1 FROM events WHERE address = ? LIMIT 1;
 
 -- 2. "recently changed": a first-time verification in the last 30 days
 --    on a domain that already had another address before it
@@ -137,7 +140,8 @@ ORDER BY e.at DESC LIMIT 1;
 | Row state | Reason codes |
 |---|---|
 | no row | `unknown` |
-| `verified = 0` | `revoked` (org and domain still returned). Never-verified rows also get this code. |
+| `verified = 0` with events | `revoked` (org and domain still returned). |
+| `verified = 0` without events (never verified) | `unknown` (org and domain not returned: the binding was never proven). |
 | `verified = 1` | No reason by default. Adds `recently_changed` if query 2 matches and `domain_mismatch` if `expected_domain` differs. |
 
 The `lookalike` reason does not come from the database. It comes from the sender's Horizon payment history (see [flows.md](flows.md#check)).
@@ -149,7 +153,7 @@ The `lookalike` reason does not come from the database. It comes from the sender
 | `SELECT ... FROM payees WHERE verified = 1 ORDER BY domain, address` | `listDirectory` (`/v1/directory`, export) | full scan (small table) |
 | `SELECT DISTINCT domain FROM payees` | recheck | full scan |
 | `SELECT address, source, verified FROM payees WHERE domain = ?` | recheck | full scan |
-| `SELECT 1 FROM events WHERE address = ? LIMIT 1` | upsert, recheck | `events_address_at` |
+| `SELECT 1 FROM events WHERE address = ? LIMIT 1` | upsert, recheck, register, check | `events_address_at` |
 | `SELECT 1 FROM payees LIMIT 1` | crawl: decides `seeded` or `added` | PK |
 | `SELECT 1` | `/healthz` | none |
 

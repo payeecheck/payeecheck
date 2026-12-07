@@ -1,5 +1,6 @@
 import { resolveTxt as dnsResolveTxt } from 'node:dns/promises';
-import { Keypair, StellarToml, StrKey, Transaction, WebAuth } from '@stellar/stellar-sdk';
+import { Keypair, StrKey, Transaction, WebAuth } from '@stellar/stellar-sdk';
+import { fetchToml, PrivateAddressError, type HostResolver } from './toml-fetch.js';
 
 const CHALLENGE_TIMEOUT_SECONDS = 300;
 const TXT_PREFIX = 'payeecheck-verification=';
@@ -24,14 +25,17 @@ export interface VerifyParams {
 
 export interface ProofDeps {
   resolveTxt?: (hostname: string) => Promise<string[][]>;
+  resolveHost?: HostResolver;
   allowHttp?: boolean;
   timeoutMs?: number;
 }
 
 // tomlUnreachable / dnsUnreachable mark a failure that may be an outage rather than a missing proof.
-export type DomainProof =
+// blockedAddress is set when the domain resolved to a private address, so the toml was never fetched.
+export type DomainProof = (
   | { ok: true; method: 'toml' | 'dns_txt' }
-  | { ok: false; reason: string; tomlUnreachable: boolean; dnsUnreachable: boolean };
+  | { ok: false; reason: string; tomlUnreachable: boolean; dnsUnreachable: boolean }
+) & { blockedAddress?: string };
 
 const DNS_NO_RECORD = new Set(['ENOTFOUND', 'ENODATA']);
 
@@ -94,20 +98,19 @@ export async function checkDomainProof(domain: string, account: string, deps: Pr
   assertAccount(account);
 
   let tomlUnreachable = false;
+  let blockedAddress: string | undefined;
   try {
-    const toml = await StellarToml.Resolver.resolve(host, {
-      allowHttp: deps.allowHttp ?? false,
-      timeout: deps.timeoutMs ?? 10_000,
-    });
-    if (toml.ACCOUNTS?.includes(account)) return { ok: true, method: 'toml' };
-  } catch {
+    const toml = await fetchToml(host, { allowHttp: deps.allowHttp, timeoutMs: deps.timeoutMs, resolve: deps.resolveHost });
+    if (Array.isArray(toml.ACCOUNTS) && toml.ACCOUNTS.includes(account)) return { ok: true, method: 'toml' };
+  } catch (e) {
     tomlUnreachable = true;
+    if (e instanceof PrivateAddressError) blockedAddress = e.address;
   }
 
   let dnsUnreachable = false;
   try {
     const records = await (deps.resolveTxt ?? dnsResolveTxt)(host.replace(/:\d+$/, ''));
-    if (records.some((chunks) => chunks.join('') === TXT_PREFIX + account)) return { ok: true, method: 'dns_txt' };
+    if (records.some((chunks) => chunks.join('') === TXT_PREFIX + account)) return { ok: true, method: 'dns_txt', blockedAddress };
   } catch (e) {
     dnsUnreachable = !DNS_NO_RECORD.has((e as NodeJS.ErrnoException).code ?? '');
   }
@@ -116,6 +119,7 @@ export async function checkDomainProof(domain: string, account: string, deps: Pr
     ok: false,
     tomlUnreachable,
     dnsUnreachable,
+    blockedAddress,
     reason: `no domain proof for ${account} at ${host}: stellar.toml ACCOUNTS does not list it and no DNS TXT record "${TXT_PREFIX}${account}"`,
   };
 }
@@ -124,6 +128,7 @@ export async function register(p: VerifyParams & { domain: string; deps?: ProofD
   const domain = normalizeDomain(p.domain, p.deps?.allowHttp);
   const address = verifyChallenge(p);
   const proof = await checkDomainProof(domain, address, p.deps);
+  if (proof.blockedAddress) throw new PrivateAddressError(domain, proof.blockedAddress);
   if (!proof.ok) throw new Error(proof.reason);
   return {
     address,

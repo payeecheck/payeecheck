@@ -43,10 +43,17 @@
   (<code>@stellar/freighter-api</code>); confirm the wallet's current name before the demo.
 </footer>
 
+<!-- Single-file browser builds at immutable versioned URLs, pinned with SRI (sha384 of the npm tarball files). -->
+<script defer crossorigin="anonymous"
+  src="https://cdn.jsdelivr.net/npm/@stellar/freighter-api@6.0.1/build/index.min.js"
+  integrity="sha384-PBwq0JVfqy16Z6jvKJPx93jpStXbwF2oWvsRTODkvE/3hOX5zmLvAuMiKgAaxe2b"></script>
+<script defer crossorigin="anonymous"
+  src="https://cdn.jsdelivr.net/npm/@stellar/stellar-sdk@17.5.0/dist/stellar-sdk.min.js"
+  integrity="sha384-aNdKfB2RHoGc/Ywyjf+Uuen9CehQ/YPSLNiD8kYm1EyaTmGwXOwKeou7PYdo1rqm"></script>
 <script type="module">
 import './payee-check.js';
-import freighter from 'https://esm.sh/@stellar/freighter-api@6.0.1';
-import { Horizon, TransactionBuilder, Operation, Asset, Networks, BASE_FEE } from 'https://cdn.jsdelivr.net/npm/@stellar/stellar-sdk@17.5.0/+esm';
+const freighter = window.freighterApi;
+const { Horizon, TransactionBuilder, Operation, Asset, Networks, BASE_FEE } = window.StellarSdk;
 
 const HORIZON = 'https://horizon-testnet.stellar.org';
 const $ = (id) => document.getElementById(id);
