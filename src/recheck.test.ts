@@ -145,3 +145,24 @@ test('a sep10 entry is revoked when its domain proof is gone and kept while the 
   assert.equal(verifiedOf(db, lost), 0);
   assert.deepEqual(eventsOf(db, lost).map((e) => e.kind), ['revoked']);
 });
+
+test('a sep10 entry is not revoked when the lookup that proved it is down', async (t) => {
+  const { db, deps, state, domain } = await fixture(t);
+  const [byToml, byTxt] = [Keypair.random().publicKey(), Keypair.random().publicKey()];
+  const add = db.prepare(`INSERT INTO payees (address, domain, org_name, source, proof, verified, checked_at)
+    VALUES (?, ?, NULL, 'sep10', ?, 1, '2026-12-01T00:00:00.000Z')`);
+  add.run(byToml, domain, '{"method":"toml"}');
+  add.run(byTxt, domain, '{"method":"dns_txt"}');
+  state.tomlStatus = 500;
+  const failTxt = (code: string) => async (): Promise<string[][]> => {
+    throw Object.assign(new Error(`queryTxt ${code}`), { code });
+  };
+
+  await recheck(db, { ...deps, resolveTxt: failTxt('ESERVFAIL') });
+  assert.equal(verifiedOf(db, byToml), 1, 'DNS outage must not revoke');
+  assert.equal(verifiedOf(db, byTxt), 1, 'DNS outage must not revoke');
+
+  await recheck(db, { ...deps, resolveTxt: failTxt('ENOTFOUND') });
+  assert.equal(verifiedOf(db, byToml), 1, 'toml down + no TXT record must not revoke a toml-proven entry');
+  assert.equal(verifiedOf(db, byTxt), 0, 'a TXT record that is definitively gone revokes a TXT-proven entry');
+});
