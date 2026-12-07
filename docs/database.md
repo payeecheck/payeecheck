@@ -1,0 +1,169 @@
+# Database
+
+One SQLite file, opened through Node's built-in `node:sqlite` (`DatabaseSync`). The path comes from `PAYEECHECK_DB` (default `./payeecheck.db`; on the server `/var/lib/payeecheck/payeecheck.db`). `openStore()` in `src/store.ts` creates the schema on open with `CREATE ... IF NOT EXISTS`. There is no migration tool yet; see [Changing the schema](#changing-the-schema).
+
+## Entity relationship
+
+```mermaid
+erDiagram
+  payees ||--o{ events : "address (logical, no FK)"
+  payees {
+    TEXT address PK "Stellar G... account"
+    TEXT domain "organisation domain, lower-case"
+    TEXT org_name "from stellar.toml ORG_NAME, nullable"
+    TEXT source "'toml' or 'sep10'"
+    TEXT proof "JSON, shape depends on source"
+    INTEGER verified "1 or 0"
+    TEXT checked_at "ISO-8601 UTC, last check"
+  }
+  events {
+    INTEGER id PK "rowid, insertion order"
+    TEXT address "payees.address"
+    TEXT domain "domain at the time of the event"
+    TEXT kind "seeded | added | replaced | revoked | restored"
+    TEXT at "ISO-8601 UTC"
+  }
+```
+
+- **payees** holds the current state: one row per address.
+- **events** is an append-only history. Rows are never updated or deleted.
+- A payee has zero or more events. A payee that was never verified (listed in a toml but its `home_domain` does not match) has no events.
+- The relationship is by `address` and is **not enforced** with a foreign key. Every code path that writes an event writes or updates the payee row in the same transaction.
+- There is no `domains` table. A domain is an attribute of its payees: "the domain's addresses" means `SELECT ... FROM payees WHERE domain = ?`.
+
+## DDL
+
+```sql
+CREATE TABLE IF NOT EXISTS payees (
+  address    TEXT PRIMARY KEY,
+  domain     TEXT NOT NULL,
+  org_name   TEXT,
+  source     TEXT NOT NULL,     -- 'toml' | 'sep10'
+  proof      TEXT NOT NULL,     -- JSON, see below
+  verified   INTEGER NOT NULL,  -- 1 | 0
+  checked_at TEXT NOT NULL      -- ISO-8601
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  id      INTEGER PRIMARY KEY,
+  address TEXT NOT NULL,
+  domain  TEXT NOT NULL,
+  kind    TEXT NOT NULL,        -- seeded | added | replaced | revoked | restored
+  at      TEXT NOT NULL         -- ISO-8601
+);
+
+CREATE INDEX IF NOT EXISTS events_address_at ON events (address, at);
+```
+
+Timestamps are ISO-8601 UTC strings (`new Date().toISOString()`), so they sort and compare correctly as text.
+
+## `proof` JSON
+
+The shape depends on `source`. It records how the binding was proven so a reviewer can re-check it.
+
+`source = 'toml'` (written by crawl and recheck):
+
+```json
+{
+  "toml_url": "https://circle.com/.well-known/stellar.toml",
+  "home_domain": "circle.com",
+  "checked_at": "2026-12-06T17:15:58.993Z"
+}
+```
+
+`home_domain` is the value read from Horizon. It is `null` for an unfunded account, and can be another domain, in which case the row has `verified = 0`.
+
+`source = 'sep10'` (written by `POST /v1/register/verify`):
+
+```json
+{
+  "method": "dns_txt",
+  "challenge_tx_hash": "3f1c…",
+  "checked_at": "2026-12-06T17:20:00.000Z"
+}
+```
+
+`method` is `toml` (the domain's `stellar.toml` ACCOUNTS lists the address) or `dns_txt` (TXT record `payeecheck-verification=<address>` at the domain).
+
+## Event kinds
+
+| Kind | Meaning | Written by |
+|---|---|---|
+| `seeded` | Address verified during the first crawl into an empty DB. Never counts as a change. | `crawl` via `upsertEntries` |
+| `added` | Address verified for the first time. Recheck and register use it only when the domain had no other verified address; later crawl runs always write `added`. | crawl (later runs), recheck, register |
+| `replaced` | Address verified for the first time, and its domain already had another verified address. The "recently changed" check matches `added` and `replaced` alike (query 2 below). | recheck, register |
+| `revoked` | A verified address lost its proof: dropped from the toml, `home_domain` points elsewhere, or the SEP-10 domain proof is gone. Sets `verified = 0`. | recheck |
+| `restored` | A revoked address proves again. Sets `verified = 1`. | recheck |
+
+### Lifecycle of one address
+
+```mermaid
+stateDiagram-v2
+  [*] --> Unverified: listed, home_domain does not match<br/>(row stored, no event)
+  [*] --> Verified: first verified<br/>seeded / added / replaced
+  Unverified --> Verified: first verified<br/>added / replaced
+  Verified --> Revoked: proof lost (definite)<br/>revoked
+  Revoked --> Verified: proof back<br/>restored
+  Verified --> Verified: still proven<br/>(proof + checked_at refreshed, no event)
+```
+
+`Revoked` and `Unverified` are both `verified = 0`. The difference is that a revoked address has at least one earlier event.
+
+Rules that keep the history correct:
+
+1. **First-seen only.** `upsertEntries` writes an event only if the address has no event at all. Re-running crawl adds no events.
+2. **Network errors never revoke.** If a toml cannot be fetched, recheck skips the domain's toml rows. If Horizon fails for one address (`checkError`), recheck and crawl leave that row alone. For a sep10 row, `checkDomainProof` reports `tomlUnreachable` and `dnsUnreachable`. Recheck skips the row on any DNS error other than `ENOTFOUND`/`ENODATA`, and skips a toml-proven row while its toml is unreachable. Only a definite negative from the lookup that proved the entry revokes it.
+3. **A verified row is not overwritten by another domain's unverified listing.** Some domains list addresses that belong to others (for example `centre.io` lists Circle's USDC issuer). The upsert keeps the verified owner.
+4. **One transaction per domain** in recheck, and one per `upsertEntries` call (crawl calls it once per domain). A failure rolls back that unit.
+5. **Re-registering** an address that is already verified for the same domain refreshes the row without adding an event. Registering a revoked address records `added` or `replaced`, not `restored`.
+
+## How the check engine reads the data
+
+`check()` in `src/check.ts` makes at most two queries per recipient.
+
+```sql
+-- 1. current state
+SELECT domain, org_name, verified FROM payees WHERE address = ?;
+
+-- 2. "recently changed": a first-time verification in the last 30 days
+--    on a domain that already had another address before it
+SELECT e.at FROM events e
+WHERE e.address = ? AND e.kind IN ('added', 'replaced') AND e.at >= ?   -- now - 30 days
+  AND EXISTS (SELECT 1 FROM events p
+              WHERE p.domain = e.domain AND p.address != e.address AND p.at < e.at)
+ORDER BY e.at DESC LIMIT 1;
+```
+
+| Row state | Reason codes |
+|---|---|
+| no row | `unknown` |
+| `verified = 0` | `revoked` (org and domain still returned). Never-verified rows also get this code. |
+| `verified = 1` | No reason by default. Adds `recently_changed` if query 2 matches and `domain_mismatch` if `expected_domain` differs. |
+
+The `lookalike` reason does not come from the database. It comes from the sender's Horizon payment history (see [flows.md](flows.md#check)).
+
+## Other queries
+
+| Query | Where | Index used |
+|---|---|---|
+| `SELECT ... FROM payees WHERE verified = 1 ORDER BY domain, address` | `listDirectory` (`/v1/directory`, export) | full scan (small table) |
+| `SELECT DISTINCT domain FROM payees` | recheck | full scan |
+| `SELECT address, source, verified FROM payees WHERE domain = ?` | recheck | full scan |
+| `SELECT 1 FROM events WHERE address = ? LIMIT 1` | upsert, recheck | `events_address_at` |
+| `SELECT 1 FROM payees LIMIT 1` | crawl: decides `seeded` or `added` | PK |
+| `SELECT 1` | `/healthz` | none |
+
+The directory has 69 verified rows from 33 domains (`evidence/directory.json`), so the full scans are cheap. Add `CREATE INDEX payees_domain ON payees (domain)` once there are thousands of domains.
+
+## Backups and restore
+
+- `payeecheck-backup.timer` runs `deploy/backup.sh` daily at 03:00, after the 02:00 recheck. It runs `VACUUM INTO` to a temp file and renames it to `backups/payeecheck-YYYY-MM-DD.db`, keeping the newest 7.
+- To restore, stop `payeecheck`, copy a backup over `PAYEECHECK_DB`, then start it again (see `deploy/README.md`).
+- `node dist/crawl.js` rebuilds the toml entries from public data. SEP-10 entries and the event history cannot be rebuilt, which is why backups matter.
+
+## Changing the schema
+
+- `openStore()` uses `CREATE ... IF NOT EXISTS`, which can add a new table or index but cannot change an existing table.
+- For a column change, add an idempotent step in `openStore()` guarded by `PRAGMA user_version`: read the version, apply `ALTER TABLE ...`, then bump the version, all inside one transaction.
+- Keep `events` append-only. Store new facts as new kinds rather than rewriting old rows.
+- If the relationship needs to be enforced, add `REFERENCES payees(address)` on `events.address` and run `PRAGMA foreign_keys = ON` per connection. Do it through a table rebuild, because SQLite cannot add a constraint with `ALTER TABLE`.
