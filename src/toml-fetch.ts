@@ -5,6 +5,11 @@ import { BlockList, isIP, type LookupFunction } from 'node:net';
 import { parse } from 'smol-toml';
 
 const MAX_TOML_BYTES = 100_000;
+// Some hosts refuse requests without a User-Agent (lobstr.co returns 403), so identify ourselves honestly.
+const REQUEST_HEADERS = {
+  'user-agent': 'payeecheck (+https://github.com/payeecheck/payeecheck)',
+  accept: 'text/plain, application/toml, */*',
+};
 
 const PRIVATE_RANGES = new BlockList();
 for (const [net, prefix] of [
@@ -73,7 +78,7 @@ export async function fetchToml(host: string, opts: TomlFetchOptions = {}): Prom
   const url = `${allowHttp ? 'http' : 'https'}://${host}/.well-known/stellar.toml`;
   const res = await new Promise<IncomingMessage>((ok, fail) => {
     const get = allowHttp ? httpGet : httpsGet;
-    get(url, { lookup, signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000) }, ok).on('error', fail);
+    get(url, { lookup, headers: REQUEST_HEADERS, signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000) }, ok).on('error', fail);
   });
   // No redirects: a 3xx is a failure like any other non-200.
   if (res.statusCode !== 200) {
