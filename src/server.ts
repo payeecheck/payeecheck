@@ -185,14 +185,18 @@ function rateClass(path: string, url: URL): [string, number] | null {
   return null;
 }
 
-function persistSep10(db: DatabaseSync, e: Sep10Entry): 'added' | 'replaced' | null {
+// A revoked address proving again for the same domain is restored. Under a new domain it counts as new,
+// so check() still flags it as recently changed.
+function persistSep10(db: DatabaseSync, e: Sep10Entry): 'added' | 'replaced' | 'restored' | null {
   const prev = db.prepare('SELECT domain, verified FROM payees WHERE address = ?').get(e.address) as
     | { domain: string; verified: number }
     | undefined;
   const other = db
     .prepare('SELECT 1 FROM payees WHERE domain = ? AND address != ? AND verified = 1 LIMIT 1')
     .get(e.domain, e.address);
-  const kind = prev?.verified && prev.domain === e.domain ? null : other ? 'replaced' : 'added';
+  const sameDomain = prev?.domain === e.domain;
+  const revoked = sameDomain && !prev.verified && db.prepare('SELECT 1 FROM events WHERE address = ? LIMIT 1').get(e.address);
+  const kind = sameDomain && prev.verified ? null : revoked ? 'restored' : other ? 'replaced' : 'added';
   const at = e.proof.checked_at;
 
   db.exec('BEGIN');

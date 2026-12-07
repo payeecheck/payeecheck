@@ -260,6 +260,30 @@ test('9 register for a domain resolving to 10.0.0.1 -> 422, toml never fetched, 
   for (const ip of ['93.184.216.34', '8.8.8.8', '2606:4700::1111', '::ffff:8.8.8.8']) assert.equal(isPrivateAddress(ip), false, ip);
 });
 
+test('9b re-registering a revoked address for the same domain records restored', async (t) => {
+  const client = Keypair.random();
+  const domain = 'demo-biz.example';
+  const { deps } = registerServer(PUBLIC_IP, { [domain]: [[`payeecheck-verification=${client.publicKey()}`]] });
+  const { db, post } = await start(t, deps);
+  const registerOnce = async () => {
+    const { transaction } = (await (await post('/v1/register/challenge', { account: client.publicKey(), domain })).json()) as {
+      transaction: string;
+    };
+    const res = await post('/v1/register/verify', { transaction: sign(transaction, client), domain });
+    assert.equal(res.status, 200);
+    return ((await res.json()) as { event: string | null }).event;
+  };
+
+  assert.equal(await registerOnce(), 'added');
+  assert.equal(await registerOnce(), null);
+  db.prepare('UPDATE payees SET verified = 0 WHERE address = ?').run(client.publicKey());
+  db.prepare("INSERT INTO events (address, domain, kind, at) VALUES (?, ?, 'revoked', ?)").run(client.publicKey(), domain, NOW.toISOString());
+  assert.equal(await registerOnce(), 'restored');
+  const kinds = db.prepare('SELECT kind FROM events WHERE address = ? ORDER BY id').all(client.publicKey()).map((r) => r.kind);
+  assert.deepEqual(kinds, ['added', 'revoked', 'restored']);
+  assert.equal(db.prepare('SELECT verified FROM payees WHERE address = ?').get(client.publicKey())!.verified, 1);
+});
+
 test('10 register with a challenge signed by another key -> 401', async (t) => {
   const client = Keypair.random();
   const { deps } = registerServer(PUBLIC_IP);
