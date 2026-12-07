@@ -24,6 +24,7 @@ interface Row {
   address: string;
   source: string;
   verified: number;
+  proof: string;
 }
 
 // Network failures never revoke: a toml that cannot be fetched skips the domain, a Horizon error skips
@@ -32,7 +33,7 @@ export async function recheck(db: DatabaseSync, deps: RecheckDeps): Promise<Rech
   const summary: RecheckSummary = { domains: 0, skipped: 0, added: 0, replaced: 0, revoked: 0, restored: 0 };
   const proofDeps: ProofDeps = { allowHttp: deps.allowHttp, timeoutMs: deps.timeoutMs, resolveTxt: deps.resolveTxt };
 
-  const rowsOf = db.prepare('SELECT address, source, verified FROM payees WHERE domain = ?');
+  const rowsOf = db.prepare('SELECT address, source, verified, proof FROM payees WHERE domain = ?');
   const exists = db.prepare('SELECT 1 FROM payees WHERE address = ?');
   const hasEvent = db.prepare('SELECT 1 FROM events WHERE address = ? LIMIT 1');
   const insert = db.prepare(`
@@ -63,7 +64,12 @@ export async function recheck(db: DatabaseSync, deps: RecheckDeps): Promise<Rech
     const proofs = new Map<string, DomainProof>();
     for (const r of sep10Rows) {
       try {
-        proofs.set(r.address, await checkDomainProof(domain, r.address, proofDeps));
+        const proof = await checkDomainProof(domain, r.address, proofDeps);
+        if (!proof.ok && isOutage(proof, r)) {
+          log.warn({ event: 'recheck.address_skipped', domain, address: r.address, reason: proof.reason }, 'address skipped');
+          continue;
+        }
+        proofs.set(r.address, proof);
       } catch (err) {
         log.warn({ event: 'recheck.address_skipped', domain, address: r.address, err }, 'address skipped');
       }
@@ -110,6 +116,12 @@ export async function recheck(db: DatabaseSync, deps: RecheckDeps): Promise<Rech
     }
   }
   return summary;
+}
+
+// A failed proof revokes only when the lookup that proved the entry answered definitively.
+function isOutage(proof: Extract<DomainProof, { ok: false }>, row: Row): boolean {
+  const method = (JSON.parse(row.proof) as { method?: string }).method;
+  return proof.dnsUnreachable || (method !== 'dns_txt' && proof.tomlUnreachable);
 }
 
 async function main(): Promise<void> {
