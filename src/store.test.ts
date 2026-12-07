@@ -40,7 +40,28 @@ test('store writes one event per newly verified address and none on re-runs', ()
 
   upsertEntries(db, [{ ...unverified, homeDomain: 'example.com', verified: true }], 'added');
   assert.equal(events().length, 3);
-  assert.deepEqual(events().at(-1), { address: unverified.address, kind: 'added' });
+  assert.deepEqual(events().at(-1), { address: unverified.address, kind: 'replaced' });
+  db.close();
+});
+
+test("'added' mode: first verified address on a domain is added, a new one beside a recorded address is replaced", () => {
+  const db = openStore(':memory:');
+  const kinds = () => db.prepare('SELECT address, kind FROM events ORDER BY id').all().map((r) => ({ ...r }));
+  const [a, b] = [entry(true), entry(true)];
+
+  upsertEntries(db, [a, b], 'added');
+  assert.deepEqual(kinds(), [
+    { address: a.address, kind: 'added' },
+    { address: b.address, kind: 'added' },
+  ]);
+
+  const c = entry(true);
+  upsertEntries(db, [a, b, c], 'added');
+  assert.deepEqual(kinds().at(-1), { address: c.address, kind: 'replaced' });
+
+  const other = { ...entry(true), domain: 'other.example', homeDomain: 'other.example' };
+  upsertEntries(db, [other], 'added');
+  assert.deepEqual(kinds().at(-1), { address: other.address, kind: 'added' });
   db.close();
 });
 
