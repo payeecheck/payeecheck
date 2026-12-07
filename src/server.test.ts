@@ -5,7 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { Keypair, Networks, Transaction } from '@stellar/stellar-sdk';
 import type { CheckResult } from './check.js';
-import { createServer, type ServerDeps } from './server.js';
+import { createServer, rateLimiter, type ServerDeps } from './server.js';
 import { openStore, upsertEntries } from './store.js';
 import { isPrivateAddress, type HostResolver } from './toml-fetch.js';
 
@@ -302,6 +302,17 @@ test('11 rate limit: 11th register call in a minute -> 429; registration without
   for (let i = 0; i < 11; i++) statuses.push((await post('/v1/register/challenge', {})).status);
   assert.deepEqual(statuses.slice(0, 10), Array(10).fill(503));
   assert.equal(statuses[10], 429);
+});
+
+test('11b rate limiter past 10k IPs evicts the least recently seen, recent and active clients stay limited', () => {
+  const allow = rateLimiter(() => 0);
+  for (let i = 0; i < 10_000; i++) assert.equal(allow(`ip${i}`, 1), true); // exactly at the cap
+  assert.equal(allow('ip0', 1), false); // ip0 is active again, so it is now the most recently seen
+  assert.equal(allow('newcomer', 1), true); // at the cap: evicts the oldest 10%
+  assert.equal(allow('newcomer2', 1), true); // a full wipe would also have forgotten everyone below
+  assert.equal(allow('ip9999', 1), false);
+  assert.equal(allow('ip0', 1), false);
+  assert.equal(allow('ip1', 1), true); // least recently seen, evicted, so it starts with a fresh bucket
 });
 
 test('12 /static serves public files and refuses path traversal', async (t) => {

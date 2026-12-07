@@ -163,15 +163,25 @@ function clientIp(req: IncomingMessage): string {
   return peer;
 }
 
-function rateLimiter(now: () => number) {
+const MAX_BUCKETS = 10_000;
+
+// Each hit moves its key to the end of the Map, so past the cap the least recently seen 10% are dropped
+// and active clients keep their limits.
+export function rateLimiter(now: () => number) {
   const buckets = new Map<string, { tokens: number; at: number }>();
   return (key: string, perMinute: number): boolean => {
     const t = now();
-    // ponytail: wiping all buckets bounds memory but resets every client; use an LRU if this ever triggers
-    if (buckets.size > 10_000 && !buckets.has(key)) buckets.clear();
+    if (buckets.size >= MAX_BUCKETS && !buckets.has(key)) {
+      let drop = MAX_BUCKETS / 10;
+      for (const k of buckets.keys()) {
+        buckets.delete(k);
+        if (--drop === 0) break;
+      }
+    }
     const b = buckets.get(key) ?? { tokens: perMinute, at: t };
     b.tokens = Math.min(perMinute, b.tokens + ((t - b.at) * perMinute) / 60_000);
     b.at = t;
+    buckets.delete(key);
     buckets.set(key, b);
     if (b.tokens < 1) return false;
     b.tokens -= 1;
