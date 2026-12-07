@@ -5,12 +5,13 @@ import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { Keypair, Networks, Transaction } from '@stellar/stellar-sdk';
 import type { CheckResult } from './check.js';
-import { createServer, isPrivateAddress, type ServerDeps } from './server.js';
+import { createServer, type ServerDeps } from './server.js';
 import { openStore, upsertEntries } from './store.js';
+import { isPrivateAddress, type HostResolver } from './toml-fetch.js';
 
 const NOW = new Date('2026-12-07T12:00:00.000Z');
 const networkPassphrase = Networks.TESTNET;
-const PUBLIC_IP = async () => [{ address: '93.184.216.34' }];
+const PUBLIC_IP: HostResolver = async () => [{ address: '93.184.216.34', family: 4 }];
 
 async function start(t: TestContext, deps: Partial<ServerDeps> = {}) {
   const db = deps.db ?? openStore(':memory:');
@@ -67,7 +68,7 @@ function sign(xdr: string, signer: Keypair): string {
   return tx.toXDR();
 }
 
-function registerServer(lookupHost: ServerDeps['lookupHost'], txt: Record<string, string[][]> = {}) {
+function registerServer(resolveHost: HostResolver, txt: Record<string, string[][]> = {}) {
   const dnsCalls: string[] = [];
   return {
     dnsCalls,
@@ -75,8 +76,8 @@ function registerServer(lookupHost: ServerDeps['lookupHost'], txt: Record<string
       sep10Keypair: Keypair.random(),
       homeDomain: 'payeecheck.test',
       networkPassphrase,
-      lookupHost,
       proofDeps: {
+        resolveHost,
         timeoutMs: 500,
         resolveTxt: async (host: string) => {
           dnsCalls.push(host);
@@ -231,10 +232,15 @@ test('8 register e2e: challenge -> sign -> verify with DNS TXT proof -> check re
   assert.equal(directory.find((d) => d.address === client.publicKey())?.proof.method, 'dns_txt');
 });
 
-test('9 register for a domain resolving to 10.0.0.1 -> 422 before any proof lookup', async (t) => {
+test('9 register for a domain resolving to 10.0.0.1 -> 422, toml never fetched, nothing stored', async (t) => {
   const client = Keypair.random();
   const domain = 'rebind.example';
-  const reg = registerServer(async () => [{ address: '203.0.113.9' }, { address: '10.0.0.1' }], {
+  const resolved: string[] = [];
+  const resolveHost: HostResolver = async (host) => {
+    resolved.push(host);
+    return [{ address: '203.0.113.9', family: 4 }, { address: '10.0.0.1', family: 4 }];
+  };
+  const reg = registerServer(resolveHost, {
     [domain]: [[`payeecheck-verification=${client.publicKey()}`]],
   });
   const { db, post } = await start(t, reg.deps);
@@ -244,7 +250,8 @@ test('9 register for a domain resolving to 10.0.0.1 -> 422 before any proof look
   const res = await post('/v1/register/verify', { transaction: sign(transaction, client), domain });
   assert.equal(res.status, 422);
   assert.equal(((await res.json()) as { error: { code: string } }).error.code, 'private_address');
-  assert.deepEqual(reg.dnsCalls, []);
+  // the guard ran in the toml fetch's own socket lookup; a valid DNS TXT proof does not override it
+  assert.deepEqual(resolved, [domain]);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM payees').get()!.n, 0);
 
   for (const ip of ['127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.1', '169.254.169.254', '100.64.0.1', '::1', 'fe80::1', 'fd00::1', '::ffff:10.0.0.1']) {

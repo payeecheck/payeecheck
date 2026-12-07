@@ -1,4 +1,5 @@
-import { Horizon, NotFoundError, StellarToml, StrKey } from '@stellar/stellar-sdk';
+import { Horizon, NotFoundError, StrKey } from '@stellar/stellar-sdk';
+import { fetchToml } from './toml-fetch.js';
 
 export interface DirectoryEntry {
   address: string;
@@ -22,11 +23,15 @@ export interface VerifyOptions {
 // and the account's on-chain home_domain points back to that domain.
 export async function verifyDomain(domain: string, opts: VerifyOptions): Promise<DirectoryEntry[]> {
   const allowHttp = opts.allowHttp ?? false;
-  const toml = await StellarToml.Resolver.resolve(domain, { allowHttp, timeout: opts.timeoutMs ?? 10_000 });
+  const toml = (await fetchToml(domain, { allowHttp, timeoutMs: opts.timeoutMs })) as {
+    ACCOUNTS?: unknown;
+    DOCUMENTATION?: { ORG_NAME?: unknown };
+  };
   const server = new Horizon.Server(opts.horizonUrl, { allowHttp });
   const tomlUrl = `${allowHttp ? 'http' : 'https'}://${domain}/.well-known/stellar.toml`;
-  const orgName = toml.DOCUMENTATION?.ORG_NAME ?? null;
-  const listed = [...new Set(toml.ACCOUNTS ?? [])].filter((a) => StrKey.isValidEd25519PublicKey(a));
+  const orgName = typeof toml.DOCUMENTATION?.ORG_NAME === 'string' ? toml.DOCUMENTATION.ORG_NAME : null;
+  const accounts = Array.isArray(toml.ACCOUNTS) ? toml.ACCOUNTS : [];
+  const listed = [...new Set(accounts)].filter((a): a is string => typeof a === 'string' && StrKey.isValidEd25519PublicKey(a));
 
   const entries: DirectoryEntry[] = [];
   for (const address of listed) {
