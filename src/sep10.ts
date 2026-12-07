@@ -28,7 +28,12 @@ export interface ProofDeps {
   timeoutMs?: number;
 }
 
-export type DomainProof = { ok: true; method: 'toml' | 'dns_txt' } | { ok: false; reason: string };
+// tomlUnreachable / dnsUnreachable mark a failure that may be an outage rather than a missing proof.
+export type DomainProof =
+  | { ok: true; method: 'toml' | 'dns_txt' }
+  | { ok: false; reason: string; tomlUnreachable: boolean; dnsUnreachable: boolean };
+
+const DNS_NO_RECORD = new Set(['ENOTFOUND', 'ENODATA']);
 
 export interface Sep10Entry {
   address: string;
@@ -88,6 +93,7 @@ export async function checkDomainProof(domain: string, account: string, deps: Pr
   const host = normalizeDomain(domain, deps.allowHttp);
   assertAccount(account);
 
+  let tomlUnreachable = false;
   try {
     const toml = await StellarToml.Resolver.resolve(host, {
       allowHttp: deps.allowHttp ?? false,
@@ -95,18 +101,21 @@ export async function checkDomainProof(domain: string, account: string, deps: Pr
     });
     if (toml.ACCOUNTS?.includes(account)) return { ok: true, method: 'toml' };
   } catch {
-    // unreachable or invalid toml: fall through to DNS
+    tomlUnreachable = true;
   }
 
+  let dnsUnreachable = false;
   try {
     const records = await (deps.resolveTxt ?? dnsResolveTxt)(host.replace(/:\d+$/, ''));
     if (records.some((chunks) => chunks.join('') === TXT_PREFIX + account)) return { ok: true, method: 'dns_txt' };
-  } catch {
-    // NXDOMAIN / no TXT records count as missing
+  } catch (e) {
+    dnsUnreachable = !DNS_NO_RECORD.has((e as NodeJS.ErrnoException).code ?? '');
   }
 
   return {
     ok: false,
+    tomlUnreachable,
+    dnsUnreachable,
     reason: `no domain proof for ${account} at ${host}: stellar.toml ACCOUNTS does not list it and no DNS TXT record "${TXT_PREFIX}${account}"`,
   };
 }
