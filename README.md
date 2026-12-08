@@ -7,10 +7,13 @@ Node.js 24 and TypeScript, compiled with `tsc`. The directory lives in a single 
 
 ## Documentation
 
+- [Setup guide](docs/setup.md): from clone to a running server
 - [Architecture](docs/architecture.md): components, HTTP surface, deployment, key decisions
 - [Database](docs/database.md): schema, relationships, event lifecycle, invariants
 - [Flows](docs/flows.md): sequence diagrams for crawl, re-check, check, batch, registration, widget, deploy
 - [Logging](docs/logging.md): logging standard
+- [Engineering standard](docs/engineering-standard.md): how we write code here
+- [Demo script](docs/demo-script.md) and [final report draft](docs/final-report.md): Chapter demo and SOW evidence
 
 ## Development
 
