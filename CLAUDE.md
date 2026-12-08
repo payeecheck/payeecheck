@@ -31,6 +31,12 @@ IMPORTANT: `events` is append-only. The `seeded` kind never counts as a change; 
 IMPORTANT: Use testnet keys only in tests, scripts and demos. Never commit a secret key; `evidence/` holds public data only.
 IMPORTANT: Core modules (`check`, `poison`, `lookalike`, `sep10`, `verify`, `toml-fetch`, `directory`) do not log and take their I/O via `deps`. Their callers log.
 
+## Git identity and merging
+
+IMPORTANT: Every commit on this repo has author and committer `payee-dev` (set by `~/.gitconfig-payee`). Never add a `Co-authored-by` trailer, for Claude or anyone else, and never commit under a personal name or account.
+IMPORTANT: Never merge a PR with GitHub's merge button or `gh pr merge`: GitHub makes the merging account the commit author. Merge locally instead: rebase the branch on `main`, then `git merge --ff-only <branch>`, then push `main`. GitHub marks the PR merged when its commits reach `main`.
+IMPORTANT: Don't push. Give the user the push command.
+
 ## Read before you change
 
 | When you are… | Read |
