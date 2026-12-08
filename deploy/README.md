@@ -47,6 +47,13 @@ Runs `git pull --ff-only`, `npm ci`, `npm run build`, reinstalls the units and C
 restarts the service, and fails unless `GET http://127.0.0.1:$PORT/healthz` returns 200
 within 20s.
 
+On the first deploy, fill the directory (about two minutes; the daily re-check keeps it current
+after that):
+
+```sh
+sudo -u payeecheck env PAYEECHECK_DB=/var/lib/payeecheck/payeecheck.db node /opt/payeecheck/dist/crawl.js
+```
+
 **[domain]** Done when these return 200:
 
 ```sh
