@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { logger } from './logger.js';
 import { openStore, upsertEntries } from './store.js';
-import { verifyDomain, type DirectoryEntry } from './verify.js';
+import { DIRECTORY_HORIZON_URL, verifyDomain, type DirectoryEntry } from './verify.js';
 
 const log = logger.child({ component: 'crawl' });
 
@@ -24,7 +24,7 @@ const kind = db?.prepare('SELECT 1 FROM payees LIMIT 1').get() ? 'added' : 'seed
 const entries: DirectoryEntry[] = [];
 for (const domain of domains) {
   try {
-    const found = await verifyDomain(domain, { horizonUrl: 'https://horizon.stellar.org' });
+    const found = await verifyDomain(domain, { horizonUrl: DIRECTORY_HORIZON_URL });
     if (db) upsertEntries(db, found, kind);
     entries.push(...found);
   } catch (e) {
