@@ -11,7 +11,7 @@ import { logger } from './logger.js';
 import { renderLookupPage } from './lookup-page.js';
 import { findLookalike, paymentHistory, type PoisoningFinding } from './poison.js';
 import { createChallenge, normalizeDomain, register, verifyChallenge, type ProofDeps, type Sep10Entry } from './sep10.js';
-import { openStore } from './store.js';
+import { getPayee, hasEvents, hasOtherVerified, openStore, persistSep10, ping } from './store.js';
 import { PrivateAddressError } from './toml-fetch.js';
 
 const log = logger.child({ component: 'server' });
@@ -197,33 +197,13 @@ function rateClass(path: string, url: URL): [string, number] | null {
 
 // A revoked address proving again for the same domain is restored. Under a new domain it counts as new,
 // so check() still flags it as recently changed.
-function persistSep10(db: DatabaseSync, e: Sep10Entry): 'added' | 'replaced' | 'restored' | null {
-  const prev = db.prepare('SELECT domain, verified FROM payees WHERE address = ?').get(e.address) as
-    | { domain: string; verified: number }
-    | undefined;
-  const other = db
-    .prepare('SELECT 1 FROM payees WHERE domain = ? AND address != ? AND verified = 1 LIMIT 1')
-    .get(e.domain, e.address);
+function registerSep10(db: DatabaseSync, e: Sep10Entry): 'added' | 'replaced' | 'restored' | null {
+  const prev = getPayee(db, e.address);
+  const other = hasOtherVerified(db, e.domain, e.address);
   const sameDomain = prev?.domain === e.domain;
-  const revoked = sameDomain && !prev.verified && db.prepare('SELECT 1 FROM events WHERE address = ? LIMIT 1').get(e.address);
+  const revoked = sameDomain && !prev.verified && hasEvents(db, e.address);
   const kind = sameDomain && prev.verified ? null : revoked ? 'restored' : other ? 'replaced' : 'added';
-  const at = e.proof.checked_at;
-
-  db.exec('BEGIN');
-  try {
-    db.prepare(
-      `INSERT INTO payees (address, domain, org_name, source, proof, verified, checked_at)
-       VALUES (?, ?, NULL, 'sep10', ?, 1, ?)
-       ON CONFLICT (address) DO UPDATE SET
-         domain = excluded.domain, source = excluded.source, proof = excluded.proof,
-         verified = 1, checked_at = excluded.checked_at`,
-    ).run(e.address, e.domain, JSON.stringify(e.proof), at);
-    if (kind) db.prepare('INSERT INTO events (address, domain, kind, at) VALUES (?, ?, ?, ?)').run(e.address, e.domain, kind, at);
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  persistSep10(db, e, kind);
   return kind;
 }
 
@@ -262,7 +242,7 @@ export function createServer(deps: ServerDeps): Server {
 
   const routes: Record<string, Handler> = {
     'GET /healthz': ({ res }) => {
-      db.prepare('SELECT 1').get();
+      ping(db);
       sendJson(res, 200, { ok: true });
     },
 
@@ -337,7 +317,7 @@ export function createServer(deps: ServerDeps): Server {
         if (e instanceof PrivateAddressError) throw new HttpError(422, 'private_address', e.message);
         throw new HttpError(422, 'missing_proof', (e as Error).message);
       }
-      const event = persistSep10(db, entry);
+      const event = registerSep10(db, entry);
       log.info(
         { event: 'register.verified', address: entry.address, domain, method: entry.proof.method, kind: event },
         'payee registered',

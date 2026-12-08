@@ -46,14 +46,14 @@ One Node.js process serves HTTP. Short-lived CLI processes share the same module
 |---|---|---|
 | `verify.ts` | Two-way check for one domain: the domain's `stellar.toml` lists the address **and** the account's on-chain `home_domain` points back. | toml-fetch, Horizon |
 | `toml-fetch.ts` | Fetches a domain's `stellar.toml` (no redirects, 10 s timeout, 100 KB cap) and holds the private-IP guard: the socket's own DNS lookup refuses private, loopback, link-local, unique-local, CGNAT and unspecified addresses. | domain (HTTPS), DNS |
-| `store.ts` | Opens the DB, creates the schema, upserts crawl results and writes first-seen events (`seeded`, `added` or `replaced`). | SQLite |
+| `store.ts` | Opens the DB, creates the schema, upserts crawl results and writes first-seen events (`seeded`, `added` or `replaced`). Holds every SQL statement in the app as small named functions, plus `inTransaction`. | SQLite |
 | `crawl.ts` | CLI. Runs `verifyDomain` for each seed domain and stores the results (`seeded` on an empty DB, `added` or `replaced` afterwards). | verify, store |
-| `recheck.ts` | CLI, daily. Re-verifies every stored domain and records `revoked`, `restored`, `added` and `replaced` events. Network failures skip; they never revoke. | verify, sep10, SQLite |
-| `export.ts`, `directory.ts` | Verified entries with their proof, as JSON. Shared by the CLI export and `GET /v1/directory`. | SQLite |
+| `recheck.ts` | CLI, daily. Re-verifies every stored domain and records `revoked`, `restored`, `added` and `replaced` events. Network failures skip; they never revoke. | verify, sep10, store |
+| `export.ts`, `directory.ts` | Verified entries with their proof, as JSON. Shared by the CLI export and `GET /v1/directory`. | store |
 | `sep10.ts` | SEP-10 challenge build/verify plus domain proof (`stellar.toml` ACCOUNTS or DNS TXT). Pure apart from the proof lookups. | toml-fetch, DNS |
 | `lookalike.ts` | The lookalike rule: different address, same 4 characters after `G`, same last 4. | none |
 | `poison.ts` | Reads the sender's payment history from Horizon, finds a known payee the recipient imitates, and links a tiny inbound payment if there is one. | Horizon |
-| `check.ts` | The check engine. Returns `verified` or `warning` with reasons. | SQLite, poison |
+| `check.ts` | The check engine. Returns `verified` or `warning` with reasons. | store, poison |
 | `server.ts` | `node:http` server: routing, rate limits, CORS, request logs, SEP-10 persistence, static files. | check, poison, sep10, directory, lookup-page, store, logger |
 | `lookup-page.ts` | Server-rendered HTML for `GET /?address=`. Uses the same `check()` as the API. | check |
 | `logger.ts` | pino root logger: JSON lines on stderr, secret redaction. | stderr |

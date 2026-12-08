@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { StrKey } from '@stellar/stellar-sdk';
 import { checkPoisoning, type PoisoningFinding } from './poison.js';
+import { getPayee, hasEvents, recentChangeSince } from './store.js';
 
 export type Reason =
   | { code: 'invalid' }
@@ -51,26 +52,16 @@ export async function check(db: DatabaseSync, input: CheckInput, deps: CheckDeps
 
   if (!StrKey.isValidEd25519PublicKey(recipient)) return result(null, null, [{ code: 'invalid' }]);
 
-  const stored = db.prepare('SELECT domain, org_name, verified FROM payees WHERE address = ?').get(recipient) as
-    | { domain: string; org_name: string | null; verified: number }
-    | undefined;
+  const stored = getPayee(db, recipient);
   // A row that was never verified (listed in a toml whose home_domain points elsewhere) has no events:
   // no binding ever existed, so it is unknown and its unproven org and domain are not returned.
-  const row =
-    stored && (stored.verified || db.prepare('SELECT 1 FROM events WHERE address = ? LIMIT 1').get(recipient)) ? stored : undefined;
+  const row = stored && (stored.verified || hasEvents(db, recipient)) ? stored : undefined;
   const reasons: Reason[] = [];
   if (!row) reasons.push({ code: 'unknown' });
   else if (!row.verified) reasons.push({ code: 'revoked' });
   else {
-    const changed = db
-      .prepare(
-        `SELECT e.at FROM events e
-         WHERE e.address = ? AND e.kind IN ('added', 'replaced') AND e.at >= ?
-           AND EXISTS (SELECT 1 FROM events p WHERE p.domain = e.domain AND p.address != e.address AND p.at < e.at)
-         ORDER BY e.at DESC LIMIT 1`,
-      )
-      .get(recipient, new Date(now.getTime() - RECENT_MS).toISOString()) as { at: string } | undefined;
-    if (changed) reasons.push({ code: 'recently_changed', since: changed.at });
+    const since = recentChangeSince(db, recipient, new Date(now.getTime() - RECENT_MS).toISOString());
+    if (since) reasons.push({ code: 'recently_changed', since });
 
     const expected = input.expected_domain?.trim();
     if (expected && expected.toLowerCase() !== row.domain.toLowerCase()) {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { logger } from './logger.js';
-import { openStore, upsertEntries } from './store.js';
+import { isEmpty, openStore, upsertEntries } from './store.js';
 import { DIRECTORY_HORIZON_URL, verifyDomain, type DirectoryEntry } from './verify.js';
 
 const log = logger.child({ component: 'crawl' });
@@ -19,7 +19,7 @@ if (domains.length === 0) {
 }
 
 const db = dryRun ? null : openStore(process.env.PAYEECHECK_DB ?? './payeecheck.db');
-const kind = db?.prepare('SELECT 1 FROM payees LIMIT 1').get() ? 'added' : 'seeded';
+const kind = db && !isEmpty(db) ? 'added' : 'seeded';
 
 const entries: DirectoryEntry[] = [];
 for (const domain of domains) {

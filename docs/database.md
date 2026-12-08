@@ -119,7 +119,7 @@ Rules that keep the history correct:
 
 ## How the check engine reads the data
 
-`check()` in `src/check.ts` makes at most three queries per recipient (the events lookup only for a `verified = 0` row).
+`check()` in `src/check.ts` makes at most three queries per recipient (the events lookup only for a `verified = 0` row). Like every query, they live in `src/store.ts` (`getPayee`, `hasEvents`, `recentChangeSince`).
 
 ```sql
 -- 1. current state
@@ -150,12 +150,12 @@ The `lookalike` reason does not come from the database. It comes from the sender
 
 | Query | Where | Index used |
 |---|---|---|
-| `SELECT ... FROM payees WHERE verified = 1 ORDER BY domain, address` | `listDirectory` (`/v1/directory`, export) | full scan (small table) |
-| `SELECT DISTINCT domain FROM payees` | recheck | full scan |
-| `SELECT address, source, verified FROM payees WHERE domain = ?` | recheck | full scan |
-| `SELECT 1 FROM events WHERE address = ? LIMIT 1` | upsert, recheck, register, check | `events_address_at` |
-| `SELECT 1 FROM payees LIMIT 1` | crawl: decides `seeded` or `added` | PK |
-| `SELECT 1` | `/healthz` | none |
+| `SELECT ... FROM payees WHERE verified = 1 ORDER BY domain, address` | `listVerified`, via `listDirectory` (`/v1/directory`, export) | full scan (small table) |
+| `SELECT DISTINCT domain FROM payees` | `listDomains` (recheck) | full scan |
+| `SELECT address, source, verified FROM payees WHERE domain = ?` | `rowsForDomain` (recheck) | full scan |
+| `SELECT 1 FROM events WHERE address = ? LIMIT 1` | `hasEvents` (recheck, register, check); `upsertEntries` | `events_address_at` |
+| `SELECT 1 FROM payees LIMIT 1` | `isEmpty` (crawl: decides `seeded` or `added`) | PK |
+| `SELECT 1` | `ping` (`/healthz`) | none |
 
 The directory has 69 verified rows from 33 domains (`evidence/directory.json`), so the full scans are cheap. Add `CREATE INDEX payees_domain ON payees (domain)` once there are thousands of domains.
 
