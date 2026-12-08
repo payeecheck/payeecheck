@@ -95,4 +95,5 @@ node dist/scripts/stage-poisoning.js       # testnet only; rewrites evidence/poi
 | `/v1/register/challenge` returns 503 | `SEP10_SIGNING_SECRET` is not set. |
 | A domain is always skipped by crawl | Its `stellar.toml` is unreachable, redirects, is over 100 KB, or resolves to a private IP. Check with `curl -I https://<domain>/.well-known/stellar.toml`. |
 | `lookalike` never appears | The check needs `sender`, and the sender's history must be on the network `HORIZON_URL` points at. |
+| Not sure a deploy works | `node dist/scripts/smoke.js https://<domain>` checks health, the API, batch, docs and page/API agreement, prints PASS or FAIL per check and writes `evidence/smoke.json` (`--out` to change). Its lookalike case needs `HORIZON_URL` on testnet. |
 | Logs are hard to read | `npm start 2>&1 \| npx pino-pretty` |

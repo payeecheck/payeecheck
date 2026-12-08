@@ -40,7 +40,7 @@ flowchart LR
 
 ## Components
 
-One Node.js process serves HTTP. Short-lived CLI processes share the same modules and the same SQLite file. Each server and CLI module is one file in `src/`. The last three rows are a testnet script (`src/scripts/`) and browser files in `public/`.
+One Node.js process serves HTTP. Short-lived CLI processes share the same modules and the same SQLite file. Each server and CLI module is one file in `src/`. The last four rows are evidence scripts (`src/scripts/`) and browser files in `public/`.
 
 | Module | Role | Talks to |
 |---|---|---|
@@ -59,6 +59,7 @@ One Node.js process serves HTTP. Short-lived CLI processes share the same module
 | `lookup-page.ts` | Server-rendered HTML for `GET /?address=`. Uses the same `check()` as the API. | check |
 | `logger.ts` | pino root logger: JSON lines on stderr, secret redaction. | stderr |
 | `scripts/stage-poisoning.ts` | Testnet-only evidence script that stages an address-poisoning attack. | Horizon testnet, Friendbot |
+| `scripts/smoke.ts` | Deploy smoke test: checks a running server's health, API, batch, docs and page/API agreement, and writes `evidence/smoke.json`. | the server over HTTP |
 | `public/payee-check.js` | `<payee-check>` Web Component for a wallet's send screen. | `GET /v1/check` |
 | `public/wallet.html` | Testnet demo wallet: signs with Freighter after the check. Loads Freighter and the SDK from pinned jsdelivr URLs with SRI. | API, Freighter, Horizon testnet |
 
