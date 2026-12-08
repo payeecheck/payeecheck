@@ -11,6 +11,7 @@ export interface PoisoningOptions {
   allowHttp?: boolean;
   maxRecords?: number;
   maxAgeDays?: number;
+  timeoutMs?: number;
 }
 
 const TINY_AMOUNT = 0.01;
@@ -53,6 +54,7 @@ export async function paymentHistory(horizonUrl: string, sender: string, opts: P
   const maxRecords = opts.maxRecords ?? 1000;
   const since = Date.now() - (opts.maxAgeDays ?? 90) * 86_400_000;
   const server = new Horizon.Server(horizonUrl, { allowHttp: opts.allowHttp ?? false });
+  server.httpClient.defaults.timeout = opts.timeoutMs ?? 10_000;
 
   let page;
   try {

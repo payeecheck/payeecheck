@@ -1,4 +1,4 @@
-import { resolveTxt as dnsResolveTxt } from 'node:dns/promises';
+import { Resolver } from 'node:dns/promises';
 import { Keypair, StrKey, Transaction, WebAuth } from '@stellar/stellar-sdk';
 import { fetchToml, PrivateAddressError, type HostResolver } from './toml-fetch.js';
 
@@ -37,7 +37,13 @@ export type DomainProof = (
   | { ok: false; reason: string; tomlUnreachable: boolean; dnsUnreachable: boolean }
 ) & { blockedAddress?: string };
 
+// Only these codes are a definite "no record". Anything else, ETIMEOUT included, counts as unreachable.
 const DNS_NO_RECORD = new Set(['ENOTFOUND', 'ENODATA']);
+
+// c-ares doubles the timeout on each retry: 2 s + 4 s per nameserver.
+// ponytail: worst case scales with the number of nameservers in resolv.conf; add a hard cap if that grows past one or two.
+const dnsResolver = new Resolver({ timeout: 2000, tries: 2 });
+const dnsResolveTxt = (hostname: string) => dnsResolver.resolveTxt(hostname);
 
 export interface Sep10Entry {
   address: string;

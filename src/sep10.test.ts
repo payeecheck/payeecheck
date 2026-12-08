@@ -209,3 +209,15 @@ test('production mode blocks loopback in the socket lookup too', async () => {
   assert.equal(proof.ok, false);
   assert.equal(proof.blockedAddress, '127.0.0.1');
 });
+
+test('a DNS timeout (ETIMEOUT) is unreachable, not a definite "no record"', async () => {
+  const account = Keypair.random().publicKey();
+  const resolveTxt = async (host: string): Promise<string[][]> => {
+    throw Object.assign(new Error(`queryTxt ETIMEOUT ${host}`), { code: 'ETIMEOUT' });
+  };
+  await withToml('ACCOUNTS = []\n', async (domain) => {
+    const proof = await checkDomainProof(domain, account, { resolveTxt, allowHttp: true, timeoutMs: 500 });
+    assert.equal(proof.ok, false);
+    assert.equal(!proof.ok && proof.dnsUnreachable, true);
+  });
+});

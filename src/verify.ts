@@ -32,6 +32,7 @@ export async function verifyDomain(domain: string, opts: VerifyOptions): Promise
     DOCUMENTATION?: { ORG_NAME?: unknown };
   };
   const server = new Horizon.Server(opts.horizonUrl, { allowHttp });
+  server.httpClient.defaults.timeout = opts.timeoutMs ?? 10_000;
   const tomlUrl = `${allowHttp ? 'http' : 'https'}://${domain}/.well-known/stellar.toml`;
   const orgName = typeof toml.DOCUMENTATION?.ORG_NAME === 'string' ? toml.DOCUMENTATION.ORG_NAME : null;
   const accounts = Array.isArray(toml.ACCOUNTS) ? toml.ACCOUNTS : [];

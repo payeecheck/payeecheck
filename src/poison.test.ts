@@ -111,3 +111,16 @@ test('an unfunded sender has no history and is not flagged', () =>
   withHorizon(async (url) => {
     assert.equal(await checkPoisoning(url, addr(), attacker, { allowHttp: true }), null);
   }));
+
+// check.ts turns a rejected poisoning lookup into "no finding"; this proves a hung Horizon rejects instead of hanging.
+test('a Horizon that never answers times out instead of hanging', async () => {
+  const server = createServer(() => {});
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    await assert.rejects(checkPoisoning(url, victim, attacker, { allowHttp: true, timeoutMs: 200 }), /timeout/);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});

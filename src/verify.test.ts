@@ -88,3 +88,25 @@ test('a Horizon error for one address marks that entry checkError instead of fai
     server.close();
   }
 });
+
+test('a Horizon that never answers times out into checkError, not "not verified"', async () => {
+  const account = Keypair.random().publicKey();
+  const server = createServer((req, res) => {
+    if (req.url === '/.well-known/stellar.toml') {
+      res.setHeader('content-type', 'text/plain');
+      res.end(`ACCOUNTS = ["${account}"]\n`);
+    }
+    // Any other request (Horizon) hangs.
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const domain = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  try {
+    const [entry] = await verifyDomain(domain, { horizonUrl: `http://${domain}`, allowHttp: true, timeoutMs: 200 });
+    assert.equal(entry?.verified, false);
+    assert.match(entry?.checkError ?? '', /timeout/);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
