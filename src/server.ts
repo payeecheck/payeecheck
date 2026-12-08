@@ -10,9 +10,8 @@ import { listDirectory } from './directory.js';
 import { logger } from './logger.js';
 import { renderLookupPage } from './lookup-page.js';
 import { findLookalike, paymentHistory, type PoisoningFinding } from './poison.js';
-import { createChallenge, normalizeDomain, register, verifyChallenge, type ProofDeps, type Sep10Entry } from './sep10.js';
+import { createChallenge, normalizeDomain, register, type ProofDeps, type Sep10Entry, type Sep10Failure } from './sep10.js';
 import { getPayee, hasEvents, hasOtherVerified, openStore, persistSep10, ping } from './store.js';
-import { PrivateAddressError } from './toml-fetch.js';
 
 const log = logger.child({ component: 'server' });
 
@@ -54,6 +53,15 @@ class HttpError extends Error {
     super(message);
   }
 }
+
+const SEP10_STATUS: Record<Sep10Failure['code'], number> = {
+  invalid_domain: 400,
+  invalid_account: 400,
+  bad_signature: 401,
+  missing_proof: 422,
+  private_address: 422,
+};
+const sep10Error = (f: Sep10Failure) => new HttpError(SEP10_STATUS[f.code], f.code, f.message);
 
 const badRequest = (message: string) => new HttpError(400, 'bad_request', message);
 
@@ -279,44 +287,26 @@ export function createServer(deps: ServerDeps): Server {
       const body = await readJsonObject(req);
       const account = field(body.account, 'account', { required: true })!;
       const domain = field(body.domain, 'domain', { required: true, max: 253 })!;
-      try {
-        normalizeDomain(domain);
-      } catch (e) {
-        throw new HttpError(400, 'invalid_domain', (e as Error).message);
-      }
-      let transaction: string;
-      try {
-        transaction = createChallenge({ serverKeypair, account, homeDomain, webAuthDomain: homeDomain, networkPassphrase });
-      } catch (e) {
-        throw new HttpError(400, 'invalid_account', (e as Error).message);
-      }
-      sendJson(res, 200, { transaction, network_passphrase: networkPassphrase });
+      const d = normalizeDomain(domain);
+      if (!d.ok) throw sep10Error(d);
+      const challenge = createChallenge({ serverKeypair, account, homeDomain, webAuthDomain: homeDomain, networkPassphrase });
+      if (!challenge.ok) throw sep10Error(challenge);
+      sendJson(res, 200, { transaction: challenge.value, network_passphrase: networkPassphrase });
     },
 
     'POST /v1/register/verify': async ({ req, res }) => {
       const serverKeypair = sep10();
       const body = await readJsonObject(req);
       const signedXdr = field(body.transaction, 'transaction', { required: true, max: 20_000 })!;
-      let domain: string;
-      try {
-        domain = normalizeDomain(field(body.domain, 'domain', { required: true, max: 253 })!);
-      } catch (e) {
-        if (e instanceof HttpError) throw e;
-        throw new HttpError(400, 'invalid_domain', (e as Error).message);
-      }
+      // Strict check first: proofDeps.allowHttp (tests) must not loosen what public input may name.
+      const d = normalizeDomain(field(body.domain, 'domain', { required: true, max: 253 })!);
+      if (!d.ok) throw sep10Error(d);
+      const domain = d.value;
       const params = { signedXdr, serverAccountId: serverKeypair.publicKey(), homeDomain, webAuthDomain: homeDomain, networkPassphrase };
-      try {
-        verifyChallenge(params);
-      } catch (e) {
-        throw new HttpError(401, 'bad_signature', (e as Error).message);
-      }
-      let entry: Sep10Entry;
-      try {
-        entry = await register({ ...params, domain, deps: deps.proofDeps });
-      } catch (e) {
-        if (e instanceof PrivateAddressError) throw new HttpError(422, 'private_address', e.message);
-        throw new HttpError(422, 'missing_proof', (e as Error).message);
-      }
+      // register checks the signature before the proof, so failures map in the same order as before.
+      const registered = await register({ ...params, domain, deps: deps.proofDeps });
+      if (!registered.ok) throw sep10Error(registered);
+      const entry = registered.value;
       const event = registerSep10(db, entry);
       log.info(
         { event: 'register.verified', address: entry.address, domain, method: entry.proof.method, kind: event },

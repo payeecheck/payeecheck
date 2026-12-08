@@ -45,6 +45,16 @@ const DNS_NO_RECORD = new Set(['ENOTFOUND', 'ENODATA']);
 const dnsResolver = new Resolver({ timeout: 2000, tries: 2 });
 const dnsResolveTxt = (hostname: string) => dnsResolver.resolveTxt(hostname);
 
+// Expected failures are values (standard §4); the HTTP adapter maps `code` to a status.
+export interface Sep10Failure {
+  ok: false;
+  code: 'invalid_domain' | 'invalid_account' | 'bad_signature' | 'missing_proof' | 'private_address';
+  message: string;
+}
+export type Sep10Result<T> = { ok: true; value: T } | Sep10Failure;
+
+const fail = (code: Sep10Failure['code'], message: string): Sep10Failure => ({ ok: false, code, message });
+
 export interface Sep10Entry {
   address: string;
   domain: string;
@@ -54,54 +64,71 @@ export interface Sep10Entry {
 
 // Ports, IP literals and single-label hosts (localhost) are test-only: in production they would let
 // public input point the toml fetch at internal services (SSRF).
-export function normalizeDomain(domain: string, allowLocal = false): string {
+export function normalizeDomain(domain: string, allowLocal = false): Sep10Result<string> {
   const d = domain.trim().toLowerCase();
-  const invalid = () => new Error(`invalid domain: ${JSON.stringify(domain)}`);
-  if (d.length > 253 || !DOMAIN_RE.test(d)) throw invalid();
-  if (!allowLocal && (d.includes(':') || !d.includes('.') || /\.\d+$/.test(d))) throw invalid();
-  return d;
+  const invalid = fail('invalid_domain', `invalid domain: ${JSON.stringify(domain)}`);
+  if (d.length > 253 || !DOMAIN_RE.test(d)) return invalid;
+  if (!allowLocal && (d.includes(':') || !d.includes('.') || /\.\d+$/.test(d))) return invalid;
+  return { ok: true, value: d };
 }
 
-function assertAccount(account: string): void {
-  if (!StrKey.isValidEd25519PublicKey(account)) throw new Error(`invalid account: ${JSON.stringify(account)}`);
+function accountFailure(account: string): Sep10Failure | undefined {
+  if (!StrKey.isValidEd25519PublicKey(account)) return fail('invalid_account', `invalid account: ${JSON.stringify(account)}`);
 }
 
-export function createChallenge(p: ChallengeParams): string {
-  assertAccount(p.account);
-  return WebAuth.buildChallengeTx(
-    p.serverKeypair,
-    p.account,
-    p.homeDomain,
-    CHALLENGE_TIMEOUT_SECONDS,
-    p.networkPassphrase,
-    p.webAuthDomain,
-  );
+export function createChallenge(p: ChallengeParams): Sep10Result<string> {
+  const bad = accountFailure(p.account);
+  if (bad) return bad;
+  return {
+    ok: true,
+    value: WebAuth.buildChallengeTx(
+      p.serverKeypair,
+      p.account,
+      p.homeDomain,
+      CHALLENGE_TIMEOUT_SECONDS,
+      p.networkPassphrase,
+      p.webAuthDomain,
+    ),
+  };
 }
 
 // Signed by the client's master key only, so unfunded accounts work without a Horizon lookup.
-export function verifyChallenge(p: VerifyParams): string {
-  const { clientAccountID } = WebAuth.readChallengeTx(
-    p.signedXdr,
-    p.serverAccountId,
-    p.networkPassphrase,
-    p.homeDomain,
-    p.webAuthDomain,
-  );
-  assertAccount(clientAccountID);
-  WebAuth.verifyChallengeTxSigners(
-    p.signedXdr,
-    p.serverAccountId,
-    p.networkPassphrase,
-    [clientAccountID],
-    p.homeDomain,
-    p.webAuthDomain,
-  );
-  return clientAccountID;
+// The XDR is client input, so anything the SDK rejects (malformed, expired, wrong signer) is bad_signature.
+export function verifyChallenge(p: VerifyParams): Sep10Result<string> {
+  try {
+    const { clientAccountID } = WebAuth.readChallengeTx(
+      p.signedXdr,
+      p.serverAccountId,
+      p.networkPassphrase,
+      p.homeDomain,
+      p.webAuthDomain,
+    );
+    const bad = accountFailure(clientAccountID);
+    if (bad) return fail('bad_signature', bad.message);
+    WebAuth.verifyChallengeTxSigners(
+      p.signedXdr,
+      p.serverAccountId,
+      p.networkPassphrase,
+      [clientAccountID],
+      p.homeDomain,
+      p.webAuthDomain,
+    );
+    return { ok: true, value: clientAccountID };
+  } catch (e) {
+    return fail('bad_signature', e instanceof Error ? e.message : String(e));
+  }
+}
+
+// checkDomainProof is called with stored or already-validated input, so bad input there is a bug and throws.
+function unwrap<T>(r: Sep10Result<T>): T {
+  if (!r.ok) throw new Error(r.message);
+  return r.value;
 }
 
 export async function checkDomainProof(domain: string, account: string, deps: ProofDeps = {}): Promise<DomainProof> {
-  const host = normalizeDomain(domain, deps.allowHttp);
-  assertAccount(account);
+  const host = unwrap(normalizeDomain(domain, deps.allowHttp));
+  const bad = accountFailure(account);
+  if (bad) throw new Error(bad.message);
 
   let tomlUnreachable = false;
   let blockedAddress: string | undefined;
@@ -130,13 +157,17 @@ export async function checkDomainProof(domain: string, account: string, deps: Pr
   };
 }
 
-export async function register(p: VerifyParams & { domain: string; deps?: ProofDeps }): Promise<Sep10Entry> {
-  const domain = normalizeDomain(p.domain, p.deps?.allowHttp);
-  const address = verifyChallenge(p);
+export async function register(p: VerifyParams & { domain: string; deps?: ProofDeps }): Promise<Sep10Result<Sep10Entry>> {
+  const d = normalizeDomain(p.domain, p.deps?.allowHttp);
+  if (!d.ok) return d;
+  const domain = d.value;
+  const verified = verifyChallenge(p);
+  if (!verified.ok) return verified;
+  const address = verified.value;
   const proof = await checkDomainProof(domain, address, p.deps);
-  if (proof.blockedAddress) throw new PrivateAddressError(domain, proof.blockedAddress);
-  if (!proof.ok) throw new Error(proof.reason);
-  return {
+  if (proof.blockedAddress) return fail('private_address', new PrivateAddressError(domain, proof.blockedAddress).message);
+  if (!proof.ok) return fail('missing_proof', proof.reason);
+  const entry: Sep10Entry = {
     address,
     domain,
     source: 'sep10',
@@ -146,4 +177,5 @@ export async function register(p: VerifyParams & { domain: string; deps?: ProofD
       checked_at: new Date().toISOString(),
     },
   };
+  return { ok: true, value: entry };
 }

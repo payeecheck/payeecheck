@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { mock, test } from 'node:test';
 import { Keypair, Networks, type Operation, Transaction } from '@stellar/stellar-sdk';
-import { checkDomainProof, createChallenge, normalizeDomain, register, verifyChallenge } from './sep10.js';
+import { checkDomainProof, createChallenge, normalizeDomain, register, type Sep10Result, verifyChallenge } from './sep10.js';
 
 const networkPassphrase = Networks.TESTNET;
 const homeDomain = 'payeecheck.test';
@@ -11,8 +11,19 @@ const webAuthDomain = 'api.payeecheck.test';
 const server = Keypair.random();
 const ctx = { serverAccountId: server.publicKey(), homeDomain, webAuthDomain, networkPassphrase };
 
+function ok<T>(r: Sep10Result<T>): T {
+  assert.ok(r.ok, r.ok ? '' : `${r.code}: ${r.message}`);
+  return r.value;
+}
+
+function failure<T>(r: Sep10Result<T>): { code: string; message: string } {
+  assert.ok(!r.ok, 'expected a failure');
+  return r;
+}
+const code = <T>(r: Sep10Result<T>) => failure(r).code;
+
 function challengeFor(account: string): string {
-  return createChallenge({ serverKeypair: server, account, homeDomain, webAuthDomain, networkPassphrase });
+  return ok(createChallenge({ serverKeypair: server, account, homeDomain, webAuthDomain, networkPassphrase }));
 }
 
 function sign(challengeXdr: string, signer: Keypair): string {
@@ -52,7 +63,7 @@ test('(a) valid signature + matching DNS TXT -> verified entry via dns_txt (unfu
   const resolveTxt = txtFor({ '127.0.0.1': [['v=spf1 -all'], ['payeecheck-verification=', client.publicKey()]] });
 
   await withToml('', async (domain) => {
-    const entry = await register({ ...ctx, signedXdr, domain, deps: { resolveTxt, allowHttp: true, timeoutMs: 500 } });
+    const entry = ok(await register({ ...ctx, signedXdr, domain, deps: { resolveTxt, allowHttp: true, timeoutMs: 500 } }));
 
     assert.equal(entry.address, client.publicKey());
     assert.equal(entry.domain, domain);
@@ -75,8 +86,8 @@ test('(b) challenge signed by a different key -> rejected, nothing returned', as
     return [[`payeecheck-verification=${client.publicKey()}`]];
   };
 
-  await assert.rejects(register({ ...ctx, signedXdr, domain: 'demo-biz.example', deps: { resolveTxt } }));
-  assert.throws(() => verifyChallenge({ ...ctx, signedXdr }));
+  assert.equal(code(await register({ ...ctx, signedXdr, domain: 'demo-biz.example', deps: { resolveTxt } })), 'bad_signature');
+  assert.equal(code(verifyChallenge({ ...ctx, signedXdr })), 'bad_signature');
   assert.equal(dnsCalled, false);
 });
 
@@ -86,10 +97,10 @@ test('(c) valid signature but no toml listing and no TXT -> rejected naming both
   const resolveTxt = txtFor({ '127.0.0.1': [['payeecheck-verification=GSOMEONEELSE']] });
 
   await withToml('', async (domain) => {
-    await assert.rejects(
-      register({ ...ctx, signedXdr, domain, deps: { resolveTxt, allowHttp: true, timeoutMs: 500 } }),
-      (e: Error) => /stellar\.toml/.test(e.message) && /DNS TXT/.test(e.message),
-    );
+    const f = failure(await register({ ...ctx, signedXdr, domain, deps: { resolveTxt, allowHttp: true, timeoutMs: 500 } }));
+    assert.equal(f.code, 'missing_proof');
+    assert.match(f.message, /stellar\.toml/);
+    assert.match(f.message, /DNS TXT/);
   });
 });
 
@@ -98,12 +109,14 @@ test('(d) valid signature + toml lists the account -> verified via toml', async 
   const signedXdr = sign(challengeFor(client.publicKey()), client);
 
   await withToml(`ACCOUNTS = ["${Keypair.random().publicKey()}", "${client.publicKey()}"]\n`, async (domain) => {
-    const entry = await register({
-      ...ctx,
-      signedXdr,
-      domain,
-      deps: { resolveTxt: txtFor({}), allowHttp: true, timeoutMs: 500 },
-    });
+    const entry = ok(
+      await register({
+        ...ctx,
+        signedXdr,
+        domain,
+        deps: { resolveTxt: txtFor({}), allowHttp: true, timeoutMs: 500 },
+      }),
+    );
     assert.equal(entry.proof.method, 'toml');
     assert.equal(entry.address, client.publicKey());
   });
@@ -119,33 +132,43 @@ test('(e) expired or tampered challenge -> rejected', () => {
   } finally {
     mock.timers.reset();
   }
-  assert.throws(() => verifyChallenge({ ...ctx, signedXdr: expired }), /expired/i);
+  const exp = failure(verifyChallenge({ ...ctx, signedXdr: expired }));
+  assert.equal(exp.code, 'bad_signature');
+  assert.match(exp.message, /expired/i);
 
   const signed = sign(challengeFor(client.publicKey()), client);
   const raw = Buffer.from(signed, 'base64');
   const nonce = (new Transaction(signed, networkPassphrase).operations[0] as Operation.ManageData).value!;
   const at = raw.indexOf(nonce);
   raw[at] = raw[at] === 0x41 ? 0x42 : 0x41;
-  assert.throws(() => verifyChallenge({ ...ctx, signedXdr: raw.toString('base64') }), /not signed by server/i);
+  const tampered = failure(verifyChallenge({ ...ctx, signedXdr: raw.toString('base64') }));
+  assert.equal(tampered.code, 'bad_signature');
+  assert.match(tampered.message, /not signed by server/i);
 
   const otherServer = Keypair.random();
-  const forged = createChallenge({
-    serverKeypair: otherServer,
-    account: client.publicKey(),
-    homeDomain,
-    webAuthDomain,
-    networkPassphrase,
-  });
-  assert.throws(() => verifyChallenge({ ...ctx, signedXdr: sign(forged, client) }));
+  const forged = ok(
+    createChallenge({
+      serverKeypair: otherServer,
+      account: client.publicKey(),
+      homeDomain,
+      webAuthDomain,
+      networkPassphrase,
+    }),
+  );
+  assert.equal(code(verifyChallenge({ ...ctx, signedXdr: sign(forged, client) })), 'bad_signature');
 });
 
 test('domain input is validated before any fetch', async () => {
   const account = Keypair.random().publicKey();
   for (const bad of ['https://example.com', 'example.com/path', 'exa mple.com', '', 'a@b.com', '../etc']) {
-    assert.throws(() => normalizeDomain(bad));
+    assert.equal(code(normalizeDomain(bad)), 'invalid_domain');
     await assert.rejects(checkDomainProof(bad, account, { resolveTxt: txtFor({}) }));
   }
-  assert.equal(normalizeDomain(' Example.COM '), 'example.com');
+  assert.equal(ok(normalizeDomain(' Example.COM ')), 'example.com');
+});
+
+test('an invalid account -> invalid_account, no challenge built', () => {
+  assert.equal(code(createChallenge({ serverKeypair: server, account: 'GNOPE', homeDomain, webAuthDomain, networkPassphrase })), 'invalid_account');
 });
 
 test('default deps reject ports, IP literals and single-label hosts before any fetch or DNS call', async () => {
@@ -158,7 +181,9 @@ test('default deps reject ports, IP literals and single-label hosts before any f
   };
   for (const bad of ['127.0.0.1:8080', '169.254.169.254', 'localhost', 'example.com:8443', '10.0.0.5', '[::1]']) {
     await assert.rejects(checkDomainProof(bad, client.publicKey(), { resolveTxt }), /invalid domain/);
-    await assert.rejects(register({ ...ctx, signedXdr, domain: bad, deps: { resolveTxt } }), /invalid domain/);
+    const f = failure(await register({ ...ctx, signedXdr, domain: bad, deps: { resolveTxt } }));
+    assert.equal(f.code, 'invalid_domain');
+    assert.match(f.message, /invalid domain/);
   }
   assert.equal(dnsCalls, 0);
 });
@@ -208,6 +233,17 @@ test('production mode blocks loopback in the socket lookup too', async () => {
   });
   assert.equal(proof.ok, false);
   assert.equal(proof.blockedAddress, '127.0.0.1');
+  const client = Keypair.random();
+  const signedXdr = sign(challengeFor(client.publicKey()), client);
+  const f = failure(
+    await register({
+      ...ctx,
+      signedXdr,
+      domain: 'internal.example',
+      deps: { resolveHost: async () => [{ address: '127.0.0.1', family: 4 }], resolveTxt: txtFor({}), timeoutMs: 500 },
+    }),
+  );
+  assert.equal(f.code, 'private_address');
 });
 
 test('a DNS timeout (ETIMEOUT) is unreachable, not a definite "no record"', async () => {
