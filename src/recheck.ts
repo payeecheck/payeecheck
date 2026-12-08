@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { logger } from './logger.js';
 import { checkDomainProof, type DomainProof, type ProofDeps } from './sep10.js';
 import { openStore, tomlProof } from './store.js';
-import { verifyDomain, type DirectoryEntry, type VerifyOptions } from './verify.js';
+import { DIRECTORY_HORIZON_URL, verifyDomain, type DirectoryEntry, type VerifyOptions } from './verify.js';
 
 const log = logger.child({ component: 'recheck' });
 
@@ -128,7 +128,7 @@ async function main(): Promise<void> {
   const db = openStore(process.env.PAYEECHECK_DB ?? './payeecheck.db');
   const started = Date.now();
   try {
-    const summary = await recheck(db, { horizonUrl: process.env.HORIZON_URL ?? 'https://horizon.stellar.org' });
+    const summary = await recheck(db, { horizonUrl: DIRECTORY_HORIZON_URL });
     log.info({ event: 'recheck.completed', ...summary, duration_ms: Date.now() - started }, 'recheck completed');
   } finally {
     db.close();

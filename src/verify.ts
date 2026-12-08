@@ -13,6 +13,10 @@ export interface DirectoryEntry {
   checkError?: string;
 }
 
+// The directory is built from mainnet accounts. Crawl and recheck must read the same network:
+// on another network every account is "not found", which recheck treats as lost proof.
+export const DIRECTORY_HORIZON_URL = 'https://horizon.stellar.org';
+
 export interface VerifyOptions {
   horizonUrl: string;
   allowHttp?: boolean;
