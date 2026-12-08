@@ -65,7 +65,7 @@ journalctl -u caddy -o cat                             # access log (JSON)
 
 ```sh
 systemctl list-timers 'payeecheck-*'
-journalctl -u payeecheck-recheck -o cat    # expect a "recheck: N domains, ..." line per run
+journalctl -u payeecheck-recheck -o cat    # expect one "event":"recheck.completed" line per run
 sudo systemctl start payeecheck-recheck    # run it now
 ```
 
