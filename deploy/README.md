@@ -84,3 +84,29 @@ sudo systemctl start payeecheck payeecheck-recheck.timer
 ```
 
 Backups live on the same disk. Copy one off the box (`scp`) before risky changes.
+
+## 7. Check the deploy locally
+
+```sh
+deploy/docker-check.sh    # KEEP=1 keeps the container: docker exec -it payeecheck-deploy-check bash
+```
+
+Needs Docker and outbound internet; takes a few minutes. Behind a TLS-inspecting proxy, set
+`NODE_EXTRA_CA_CERTS` to the path of the proxy's CA certificate; the script trusts it inside
+the container.
+
+It boots Ubuntu 24.04 with systemd as PID 1, clones the working tree (uncommitted changes
+included) to `/opt/payeecheck`, and runs steps 1–3 (provision, set env, deploy) with
+`PAYEECHECK_DOMAIN=:80` and a throwaway testnet signing key. Then it checks that:
+
+- `/healthz`, `/v1/check` and `/docs` return 200 through Caddy
+- the re-check and backup timers are listed
+- after `node dist/crawl.js circle.com` writes circle.com to the database, a re-check run logs
+  `recheck.completed`
+- a backup run writes a snapshot that `sqlite3` can read
+- `systemd-analyze verify` and `caddy validate` are clean
+
+It prints PASS or FAIL per check and exits non-zero on any failure.
+
+It can't prove TLS or certificate issuance (it serves plain HTTP on `:80`), real DNS, open
+ports on the VPS, or that the timers fire at 02:00 and 03:00 (it starts both jobs by hand).
