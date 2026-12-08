@@ -161,14 +161,28 @@ test('4 POST /v1/check/batch CSV: 3 rows -> 3 results', async (t) => {
 });
 
 test('5 batch with 1001 rows or a body over 1 MB is rejected with 413', async (t) => {
-  const { post } = await start(t);
+  const { base, post } = await start(t);
   const rows = Array.from({ length: 1001 }, () => Keypair.random().publicKey());
   const res = await post('/v1/check/batch', { recipients: rows });
   assert.equal(res.status, 413);
   assert.equal(((await res.json()) as { error: { code: string } }).error.code, 'too_many_rows');
 
-  const huge = await post('/v1/check/batch', 'x'.repeat(1_048_577), 'text/csv');
-  assert.equal(huge.status, 413);
+  // Declare the size and send no body: the server answers 413 and closes, so a client still
+  // writing a real 1 MB body (as fetch does) gets EPIPE now and then instead of the response.
+  const huge = await new Promise<number | undefined>((resolve, reject) => {
+    const req = request(`${base}/v1/check/batch`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/csv', 'content-length': 1_048_577 },
+    });
+    req.on('response', (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.on('error', reject);
+    req.setTimeout(2000, () => req.destroy(new Error('no 413 before the body was sent')));
+    req.flushHeaders();
+  });
+  assert.equal(huge, 413);
 });
 
 test('6 lookup page data-status/data-reasons match the API for verified, lookalike and unknown', async (t) => {
