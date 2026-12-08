@@ -29,7 +29,7 @@ systemctl restart payeecheck
 code=000
 for _ in $(seq 1 20); do
   code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/healthz" || true)
-  [[ $code == 200 ]] && { echo "deploy ok: $(git rev-parse --short HEAD) healthy on :$port"; exit 0; }
+  [[ $code == 200 ]] && { echo "deploy ok: $(as_app git rev-parse --short HEAD) healthy on :$port"; exit 0; }
   sleep 1
 done
 echo "healthz returned $code" >&2
