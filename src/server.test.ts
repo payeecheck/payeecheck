@@ -5,7 +5,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { Keypair, Networks, Transaction } from '@stellar/stellar-sdk';
 import type { CheckResult } from './check.js';
-import { createServer, rateLimiter, type ServerDeps } from './server.js';
+import { rateLimiter } from './http.js';
+import { createServer, type ServerDeps } from './server.js';
 import { openStore, upsertEntries } from './store.js';
 import { isPrivateAddress, type HostResolver } from './toml-fetch.js';
 

@@ -54,7 +54,8 @@ One Node.js process serves HTTP. Short-lived CLI processes share the same module
 | `lookalike.ts` | The lookalike rule: different address, same 4 characters after `G`, same last 4. | none |
 | `poison.ts` | Reads the sender's payment history from Horizon, finds a known payee the recipient imitates, and links a tiny inbound payment if there is one. | Horizon |
 | `check.ts` | The check engine. Returns `verified` or `warning` with reasons. | store, poison |
-| `server.ts` | `node:http` server: routing, rate limits, CORS, request logs, SEP-10 persistence, static files. | check, poison, sep10, directory, lookup-page, store, logger |
+| `server.ts` | `node:http` server: route table, rate-limit classes, CORS, request logs, batch parsing, SEP-10 error mapping and persistence. | check, poison, sep10, directory, lookup-page, http, store, logger |
+| `http.ts` | Generic HTTP plumbing: `HttpError`, JSON and error responses, static files from `public/` with a traversal check, body reading (1 MB cap), field validation, client IP behind the trusted proxy, token-bucket rate limiter. Does not log. | `public/` |
 | `lookup-page.ts` | Server-rendered HTML for `GET /?address=`. Uses the same `check()` as the API. | check |
 | `logger.ts` | pino root logger: JSON lines on stderr, secret redaction. | stderr |
 | `scripts/stage-poisoning.ts` | Testnet-only evidence script that stages an address-poisoning attack. | Horizon testnet, Friendbot |
@@ -69,6 +70,7 @@ flowchart TD
   server --> sep10
   server --> directory
   server --> lookupPage[lookup-page]
+  server --> http
   server --> store
   lookupPage --> check
   check --> poison
