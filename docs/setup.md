@@ -14,7 +14,7 @@ git clone https://github.com/payeecheck/payeecheck.git
 cd payeecheck
 npm ci
 npm run build    # TypeScript in src/ to dist/
-npm test         # runs dist/*.test.js, so build first; expect "pass 62, fail 0"
+npm test         # runs dist/*.test.js, so build first; expect "fail 0"
 ```
 
 Tests make no network calls.

@@ -10,7 +10,7 @@
 
 ## Summary
 
-PayeeCheck tells a sender whether a Stellar address belongs to the organisation they mean to pay. Everything planned in SOW 1 is built and tested: 62 automated tests run in CI on every push. These parts are built:
+PayeeCheck tells a sender whether a Stellar address belongs to the organisation they mean to pay. Everything planned in SOW 1 is built and tested: 68 automated tests run in CI on every push. These parts are built:
 
 - a verified directory seeded from anchors' and issuers' `stellar.toml` files;
 - SEP-10 self-registration;
