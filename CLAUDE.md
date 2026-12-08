@@ -35,7 +35,18 @@ IMPORTANT: Core modules (`check`, `poison`, `lookalike`, `sep10`, `verify`, `tom
 
 IMPORTANT: Every commit on this repo has author and committer `payee-dev` (set by `~/.gitconfig-payee`). Never add a `Co-authored-by` trailer, for Claude or anyone else, and never commit under a personal name or account.
 IMPORTANT: Never merge a PR with GitHub's merge button or `gh pr merge`: GitHub makes the merging account the commit author. Merge locally instead: rebase the branch on `main`, then `git merge --ff-only <branch>`, then push `main`. GitHub marks the PR merged when its commits reach `main`.
-IMPORTANT: Don't push. Give the user the push command.
+IMPORTANT: Don't push. Give the user the push command. The one exception is the board, below.
+
+## Board
+
+The task board is the GitHub repo `xnoname79/payee-board`, one JSON file per card (`cards/<uid>.json`, titles start with `[D1a]`, `[Infra]` …). The client reads it to follow progress.
+
+IMPORTANT: Keep the board current. Whenever a card's state changes, update it in the same turn, and push the board yourself (this push is allowed):
+- work on a card starts → `in_progress`
+- a PR for the card is merged to `main` and the card's "Done when" is fully met → `done`
+- merged, but "Done when" still needs something outside the code (deploy, demo, video) → leave it `in_progress`, and say what is missing when you report
+
+Update with `scripts/board.sh <CARD> <todo|in_progress|done>` (`scripts/board.sh list` shows the board). It keeps a clone in `.board/` (gitignored), so the commit is `payee-dev`. If the `signal` MCP server is connected, use its `board_update` and then `board_sync` instead. Never edit a card's title or body; they belong to the client.
 
 ## Read before you change
 
