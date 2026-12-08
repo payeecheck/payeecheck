@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Set a card's status on the shared board (github.com/xnoname79/payee-board) and push it.
-# Usage: scripts/board.sh <CARD> <todo|in_progress|done>    e.g. scripts/board.sh D1a done
+# The board is a Donezo board shared through git (one cards/<uid>.json per card, newest updated_at wins),
+# so Donezo imports these edits on its next board_sync.
+# Usage: scripts/board.sh <CARD> <todo|in_progress|done|dropped>    e.g. scripts/board.sh D1a done
 #        scripts/board.sh list
 set -euo pipefail
 
@@ -21,8 +23,8 @@ if [ "${1:-}" = list ]; then
 fi
 
 card="${1:?card key, e.g. D1a}"
-status="${2:?status: todo, in_progress or done}"
-case "$status" in todo|in_progress|done) ;; *) echo "bad status: $status" >&2; exit 2 ;; esac
+status="${2:?status: todo, in_progress, done or dropped}"
+case "$status" in todo|in_progress|done|dropped) ;; *) echo "bad status: $status" >&2; exit 2 ;; esac
 
 file="$(grep -l "\"title\": \"\[$card\]" "$BOARD_DIR"/cards/*.json || true)"
 [ -n "$file" ] && [ "$(printf '%s\n' "$file" | wc -l)" -eq 1 ] || { echo "no single card titled [$card]" >&2; exit 1; }
@@ -31,7 +33,10 @@ node -e '
   const fs = require("fs"); const [f, status] = process.argv.slice(1);
   const c = JSON.parse(fs.readFileSync(f, "utf8"));
   if (c.status === status) { console.error(`already ${status}`); process.exit(3); }
-  c.status = status; c.updated_at = new Date().toISOString();
+  // Same rules as Donezo (board.py update): the claim is cleared; an empty claim on an in_progress card
+  // lets any director on the board take it over. updated_at in the Donezo format (microseconds): newest wins.
+  c.status = status; c.claimed_by = ""; c.claimed_agent = "";
+  c.updated_at = new Date().toISOString().replace("Z", "000Z");
   fs.writeFileSync(f, JSON.stringify(c, null, 2) + "\n");
 ' "$file" "$status" || { [ $? -eq 3 ] && exit 0; exit 1; }
 

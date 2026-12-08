@@ -39,14 +39,14 @@ IMPORTANT: Don't push. Give the user the push command. The one exception is the 
 
 ## Board
 
-The task board is the GitHub repo `xnoname79/payee-board`, one JSON file per card (`cards/<uid>.json`, titles start with `[D1a]`, `[Infra]` …). The client reads it to follow progress.
+The task board is a Donezo board (the client's AI orchestrator) shared through the GitHub repo `xnoname79/payee-board`: one JSON file per card (`cards/<uid>.json`, titles start with `[D1a]`, `[Infra]` …), and the newest `updated_at` wins on every sync. The client reads it to follow progress.
 
 IMPORTANT: Keep the board current. Whenever a card's state changes, update it in the same turn, and push the board yourself (this push is allowed):
 - work on a card starts → `in_progress`
 - a PR for the card is merged to `main` and the card's "Done when" is fully met → `done`
 - merged, but "Done when" still needs something outside the code (deploy, demo, video) → leave it `in_progress`, and say what is missing when you report
 
-Update with `scripts/board.sh <CARD> <todo|in_progress|done>` (`scripts/board.sh list` shows the board). It keeps a clone in `.board/` (gitignored), so the commit is `payee-dev`. If the `signal` MCP server is connected, use its `board_update` and then `board_sync` instead. Never edit a card's title or body; they belong to the client.
+Update with `scripts/board.sh <CARD> <todo|in_progress|done>` (`scripts/board.sh list` shows the board). It keeps a clone in `.board/` (gitignored), so the commit is `payee-dev`. If Donezo is running (its `signal` MCP server is connected), use `board_update` and then `board_sync` instead. Statuses are `todo`, `in_progress`, `done` and `dropped`. Never edit a card's title or body; they belong to the client.
 
 ## Read before you change
 
