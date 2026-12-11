@@ -45,7 +45,7 @@ One Node.js process serves HTTP. Short-lived CLI processes share the same module
 | Module | Role | Talks to |
 |---|---|---|
 | `verify.ts` | Two-way check for one domain: the domain's `stellar.toml` lists the address **and** the account's on-chain `home_domain` points back. | toml-fetch, Horizon |
-| `toml-fetch.ts` | Fetches a domain's `stellar.toml` (no redirects, 10 s timeout, 100 KB cap) and holds the private-IP guard: the socket's own DNS lookup refuses private, loopback, link-local, unique-local, CGNAT and unspecified addresses. | domain (HTTPS), DNS |
+| `toml-fetch.ts` | Fetches a domain's `stellar.toml` (no redirects, 10 s timeout, 100 KB cap) and holds the private-IP guard: the socket's own DNS lookup refuses private, loopback, link-local, unique-local, CGNAT and unspecified addresses, also when wrapped in IPv6 (IPv4-mapped or -compatible, NAT64, 6to4; Teredo refused outright). | domain (HTTPS), DNS |
 | `store.ts` | Opens the DB, creates the schema, upserts crawl results and writes first-seen events (`seeded`, `added` or `replaced`). Holds every SQL statement in the app as small named functions, plus `inTransaction`. | SQLite |
 | `crawl.ts` | CLI. Runs `verifyDomain` for each seed domain and stores the results (`seeded` on an empty DB, `added` or `replaced` afterwards). | verify, store |
 | `recheck.ts` | CLI, daily. Re-verifies every stored domain and records `revoked`, `restored`, `added` and `replaced` events. Network failures skip; they never revoke. | verify, sep10, store |

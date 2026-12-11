@@ -269,10 +269,10 @@ test('9 register for a domain resolving to 10.0.0.1 -> 422, toml never fetched, 
   assert.deepEqual(resolved, [domain]);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM payees').get()!.n, 0);
 
-  for (const ip of ['127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.1', '169.254.169.254', '100.64.0.1', '::1', 'fe80::1', 'fd00::1', '::ffff:10.0.0.1']) {
+  for (const ip of ['127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.1', '169.254.169.254', '100.64.0.1', '::1', 'fe80::1', 'fd00::1', '::ffff:10.0.0.1', '::127.0.0.1', '64:ff9b::7f00:1', '64:ff9b::a9fe:a9fe', '64:ff9b::10.0.0.1', '2002:7f00:1::1', '2002:a9fe:a9fe::', '64:ff9b:1::1', '2001:0:4136:e378::1']) {
     assert.equal(isPrivateAddress(ip), true, ip);
   }
-  for (const ip of ['93.184.216.34', '8.8.8.8', '2606:4700::1111', '::ffff:8.8.8.8']) assert.equal(isPrivateAddress(ip), false, ip);
+  for (const ip of ['93.184.216.34', '8.8.8.8', '2606:4700::1111', '::ffff:8.8.8.8', '64:ff9b::808:808', '2002:808:808::1', '2001:db8::1']) assert.equal(isPrivateAddress(ip), false, ip);
 });
 
 test('9b re-registering a revoked address for the same domain records restored', async (t) => {

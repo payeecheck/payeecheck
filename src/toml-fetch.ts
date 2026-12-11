@@ -26,8 +26,39 @@ LOOPBACK.addAddress('::1', 'ipv6');
 
 const familyOf = (address: string) => (isIP(address) === 6 ? 'ipv6' : 'ipv4');
 
+// The 16 bytes of an IPv6 address (isIP already said it is one).
+function ipv6Bytes(address: string): number[] {
+  let a = address.split('%')[0];
+  const v4 = a.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (v4) a = a.slice(0, -v4[0].length) + ((+v4[1] << 8) | +v4[2]).toString(16) + ':' + ((+v4[3] << 8) | +v4[4]).toString(16);
+  const [head, tail] = a.includes('::') ? a.split('::') : [a, undefined];
+  const h = head ? head.split(':') : [];
+  const t = tail ? tail.split(':') : [];
+  const groups = [...h, ...Array(8 - h.length - t.length).fill('0'), ...t].map((g) => parseInt(g, 16));
+  return groups.flatMap((g) => [g >> 8, g & 255]);
+}
+
+// IPv6 forms that carry an IPv4 address the host may route to: IPv4-compatible (::a.b.c.d), NAT64
+// (64:ff9b::/96) and 6to4 (2002::/16). Local-use NAT64 (64:ff9b:1::/48, where the IPv4 sits at a
+// prefix-dependent offset) and Teredo (2001::/32, IPv4 obfuscated) are never toml hosts: refused outright.
+function embeddedIpv4(b: number[]): string | 'refuse' | undefined {
+  const ipv4 = (o: number) => b.slice(o, o + 4).join('.');
+  if (b.slice(0, 12).every((x) => x === 0) && b.slice(12).some((x) => x !== 0)) return ipv4(12);
+  if (b[0] === 0 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b) {
+    if (b.slice(4, 12).every((x) => x === 0)) return ipv4(12);
+    if (b[4] === 0 && b[5] === 1) return 'refuse';
+  }
+  if (b[0] === 0x20 && b[1] === 0x02) return ipv4(2);
+  if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0 && b[3] === 0) return 'refuse';
+}
+
 export function isPrivateAddress(address: string): boolean {
-  return isIP(address) === 0 || PRIVATE_RANGES.check(address, familyOf(address));
+  const family = isIP(address);
+  if (family === 0) return true;
+  if (PRIVATE_RANGES.check(address, familyOf(address))) return true;
+  if (family !== 6) return false;
+  const v4 = embeddedIpv4(ipv6Bytes(address));
+  return v4 === 'refuse' || (v4 !== undefined && PRIVATE_RANGES.check(v4, 'ipv4'));
 }
 
 export class PrivateAddressError extends Error {
