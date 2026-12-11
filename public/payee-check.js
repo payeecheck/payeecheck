@@ -89,7 +89,7 @@ class PayeeCheck extends HTMLElement {
       this.#render('error', '❔ Could not check this address right now. Verify it another way before sending.', []);
     } else if (detail.status === 'verified') {
       const who = [detail.org_name, detail.domain].filter(Boolean).join(', ');
-      this.#render('verified', `✅ Verified: ${who}`, []);
+      this.#render('verified', who ? `✅ Verified: ${who}` : '✅ Verified', []);
     } else {
       this.#render('warning', '⚠️ Warning: check before you send', detail.reasons.map((r) => reasonMessage(r, detail)));
     }

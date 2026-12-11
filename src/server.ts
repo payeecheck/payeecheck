@@ -272,9 +272,17 @@ export function createServer(deps: ServerDeps): Server {
       throw new HttpError(429, 'rate_limited', 'too many requests, slow down');
     }
 
-    if (method === 'GET' && path.startsWith('/static/')) return sendFile(res, path.slice('/static/'.length));
-    const handler = routes[`${method} ${path}`];
-    if (!handler) throw new HttpError(404, 'not_found', 'not found');
+    // HEAD runs the GET handler; Node drops the body of a HEAD response.
+    const get = method === 'HEAD' ? 'GET' : method;
+    if (get === 'GET' && path.startsWith('/static/')) return sendFile(res, path.slice('/static/'.length));
+    const handler = routes[`${get} ${path}`];
+    if (!handler) {
+      const allowed = Object.keys(routes).filter((k) => k.endsWith(` ${path}`)).map((k) => k.split(' ')[0]);
+      if (allowed.length === 0) throw new HttpError(404, 'not_found', 'not found');
+      if (allowed.includes('GET')) allowed.push('HEAD');
+      res.setHeader('allow', allowed.join(', '));
+      throw new HttpError(405, 'method_not_allowed', `use ${allowed.join(' or ')}`);
+    }
     await handler({ req, res, url });
   }
 
@@ -293,7 +301,7 @@ export function createServer(deps: ServerDeps): Server {
     }
     const route = url.pathname.startsWith('/static/')
       ? '/static/*'
-      : routes[`${method} ${url.pathname}`] || CORS_PATHS.has(url.pathname)
+      : routes[`${method === 'HEAD' ? 'GET' : method} ${url.pathname}`] || CORS_PATHS.has(url.pathname)
         ? url.pathname
         : 'unmatched';
     let failure: unknown;

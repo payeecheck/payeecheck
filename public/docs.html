@@ -126,6 +126,7 @@ Machine-readable spec: <a href="/openapi.json">/openapi.json</a>. No API key nee
     <tr><td>400</td><td>Missing or malformed input.</td></tr>
     <tr><td>401</td><td>SEP-10 signature check failed.</td></tr>
     <tr><td>404</td><td>Unknown route.</td></tr>
+    <tr><td>405</td><td>Known route, wrong method (<code>method_not_allowed</code>); the <code>Allow</code> header lists the right ones. <code>HEAD</code> works wherever <code>GET</code> does.</td></tr>
     <tr><td>413</td><td>Batch over 1000 rows or body over 1 MB.</td></tr>
     <tr><td>422</td><td>Registration proof missing or domain not public.</td></tr>
     <tr><td>429</td><td>Rate limit: 60 requests/minute per IP on <code>/v1/*</code>, 10/minute on <code>/v1/register/*</code>. See <code>Retry-After</code>.</td></tr>

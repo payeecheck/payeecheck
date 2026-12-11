@@ -466,3 +466,18 @@ test('18b application/csv is read as CSV', async (t) => {
   assert.equal(res.status, 200);
   assert.equal(((await res.json()) as unknown[]).length, 1);
 });
+
+test('19 HEAD works wherever GET does; a wrong method on a known route is 405 with Allow', async (t) => {
+  const { base } = await start(t);
+  const head = await fetch(`${base}/healthz`, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+  assert.equal((await fetch(`${base}/static/payee-check.js`, { method: 'HEAD' })).status, 200);
+
+  const wrong = await fetch(`${base}/v1/check/batch`);
+  assert.equal(wrong.status, 405);
+  assert.equal(wrong.headers.get('allow'), 'POST');
+  assert.equal(((await wrong.json()) as { error: { code: string } }).error.code, 'method_not_allowed');
+  assert.equal((await fetch(`${base}/healthz`, { method: 'DELETE' })).headers.get('allow'), 'GET, HEAD');
+  assert.equal((await fetch(`${base}/nope`)).status, 404);
+});
