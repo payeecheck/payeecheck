@@ -56,6 +56,7 @@ export function renderLookupPage(p: { address?: string; sender?: string; result?
   .verified { border-color: #1b7a3a; background: #eef8f1; }
   .warning { border-color: #a35a00; background: #fff6e8; }
   dt { font-weight: 600; } dd { margin: 0 0 .5rem; word-break: break-all; }
+  li { overflow-wrap: anywhere; }
   .muted { color: #555; font-size: .875rem; }
 </style>
 </head>
