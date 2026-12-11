@@ -420,3 +420,26 @@ test('16b a challenge stays usable after a missing proof, so the client can fix 
   txt[domain] = [[`payeecheck-verification=${client.publicKey()}`]];
   assert.equal((await post('/v1/register/verify', { transaction: signed, domain })).status, 200);
 });
+
+test('17 an address registered under a new domain is recently_changed for 30 days', async (t) => {
+  const client = Keypair.random();
+  const txt = [[`payeecheck-verification=${client.publicKey()}`]];
+  const { deps } = registerServer(PUBLIC_IP, { 'old.example': txt, 'brand-new.example': txt });
+  let clock = NOW.getTime();
+  const { base, post } = await start(t, { ...deps, now: () => new Date(clock) });
+  const register = async (domain: string) => {
+    const r = await post('/v1/register/challenge', { account: client.publicKey(), domain });
+    const transaction = sign(((await r.json()) as { transaction: string }).transaction, client);
+    assert.equal((await post('/v1/register/verify', { transaction, domain })).status, 200);
+  };
+  const reasons = async () =>
+    ((await (await fetch(`${base}/v1/check?recipient=${client.publicKey()}`)).json()) as CheckResult).reasons.map((r) => r.code);
+
+  await register('old.example');
+  clock += 40 * 86_400_000;
+  assert.deepEqual(await reasons(), []);
+  await register('brand-new.example');
+  assert.deepEqual(await reasons(), ['recently_changed']);
+  clock += 31 * 86_400_000;
+  assert.deepEqual(await reasons(), []);
+});

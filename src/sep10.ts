@@ -157,7 +157,9 @@ export async function checkDomainProof(domain: string, account: string, deps: Pr
   };
 }
 
-export async function register(p: VerifyParams & { domain: string; deps?: ProofDeps }): Promise<Sep10Result<Sep10Entry>> {
+export async function register(
+  p: VerifyParams & { domain: string; deps?: ProofDeps; now?: () => Date },
+): Promise<Sep10Result<Sep10Entry>> {
   const d = normalizeDomain(p.domain, p.deps?.allowHttp);
   if (!d.ok) return d;
   const domain = d.value;
@@ -174,7 +176,7 @@ export async function register(p: VerifyParams & { domain: string; deps?: ProofD
     proof: {
       method: proof.method,
       challenge_tx_hash: Buffer.from(new Transaction(p.signedXdr, p.networkPassphrase).hash()).toString('hex'),
-      checked_at: new Date().toISOString(),
+      checked_at: (p.now ?? (() => new Date()))().toISOString(),
     },
   };
   return { ok: true, value: entry };

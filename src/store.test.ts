@@ -74,3 +74,23 @@ test('an unverified listing on another domain does not replace a verified row', 
   assert.deepEqual({ ...row }, { domain: 'example.com', verified: 1 });
   db.close();
 });
+
+test('a crawl re-run that flips a recorded address records revoked, then restored', () => {
+  const db = openStore(':memory:');
+  const kinds = (address: string) =>
+    db.prepare('SELECT kind FROM events WHERE address = ? ORDER BY id').all(address).map((r) => (r as { kind: string }).kind);
+  const a = entry(true);
+  upsertEntries(db, [a], 'seeded');
+
+  upsertEntries(db, [{ ...a, verified: false, homeDomain: 'elsewhere.example', checkedAt: '2026-12-07T00:00:00.000Z' }], 'added');
+  assert.deepEqual(kinds(a.address), ['seeded', 'revoked']);
+  upsertEntries(db, [{ ...a, checkedAt: '2026-12-08T00:00:00.000Z' }], 'added');
+  assert.deepEqual(kinds(a.address), ['seeded', 'revoked', 'restored']);
+  upsertEntries(db, [{ ...a, checkedAt: '2026-12-09T00:00:00.000Z' }], 'added');
+  assert.deepEqual(kinds(a.address), ['seeded', 'revoked', 'restored'], 'no event while the state holds');
+
+  const never = entry(false);
+  upsertEntries(db, [never], 'added');
+  upsertEntries(db, [{ ...never, checkedAt: '2026-12-07T00:00:00.000Z' }], 'added');
+  assert.deepEqual(kinds(never.address), [], 'a never-verified listing has no history to flip');
+});

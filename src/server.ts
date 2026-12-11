@@ -206,7 +206,7 @@ export function createServer(deps: ServerDeps): Server {
       }
       const params = { signedXdr, serverAccountId: serverKeypair.publicKey(), homeDomain, webAuthDomain: homeDomain, networkPassphrase };
       // register checks the signature before the proof, so failures map in the same order as before.
-      const registered = await register({ ...params, domain, deps: deps.proofDeps });
+      const registered = await register({ ...params, domain, deps: deps.proofDeps, now });
       if (!registered.ok) throw sep10Error(registered);
       const entry = registered.value;
       issued.delete(challengeHash);

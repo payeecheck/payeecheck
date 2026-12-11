@@ -52,7 +52,8 @@ export function tomlProof(e: DirectoryEntry): string {
   return JSON.stringify({ toml_url: e.tomlUrl, home_domain: e.homeDomain, checked_at: e.checkedAt });
 }
 
-// An address gets an event only the first time it is seen verified; later runs just refresh the row.
+// An address gets an event the first time it is seen verified; later runs refresh the row, and record
+// revoked / restored when they flip a recorded address's verified state, so no state change goes unlogged.
 // Entries Horizon could not check are left alone.
 // Another domain listing a verified address (e.g. centre.io listing Circle's issuer) does not replace it.
 // In 'added' mode a first-seen address is 'replaced' when its domain already had another verified,
@@ -67,6 +68,7 @@ export function upsertEntries(db: DatabaseSync, entries: DirectoryEntry[], mode:
     WHERE excluded.verified = 1 OR payees.verified = 0 OR payees.domain = excluded.domain
   `);
   const hasEvent = db.prepare('SELECT 1 FROM events WHERE address = ? LIMIT 1');
+  const current = db.prepare('SELECT domain, verified FROM payees WHERE address = ?');
   const addEvent = db.prepare('INSERT INTO events (address, domain, kind, at) VALUES (?, ?, ?, ?)');
   const hadRecorded = db.prepare(
     'SELECT 1 FROM payees p WHERE p.domain = ? AND p.verified = 1 AND EXISTS (SELECT 1 FROM events e WHERE e.address = p.address) LIMIT 1',
@@ -79,8 +81,13 @@ export function upsertEntries(db: DatabaseSync, entries: DirectoryEntry[], mode:
   inTransaction(db, () => {
     for (const e of entries) {
       if (e.checkError) continue;
-      upsert.run(e.address, e.domain, e.orgName, tomlProof(e), e.verified ? 1 : 0, e.checkedAt);
-      if (e.verified && !hasEvent.get(e.address)) addEvent.run(e.address, e.domain, kindFor.get(e.domain)!, e.checkedAt);
+      const before = current.get(e.address) as { domain: string; verified: number } | undefined;
+      const recorded = !!hasEvent.get(e.address);
+      const written = upsert.run(e.address, e.domain, e.orgName, tomlProof(e), e.verified ? 1 : 0, e.checkedAt).changes > 0;
+      if (e.verified && !recorded) addEvent.run(e.address, e.domain, kindFor.get(e.domain)!, e.checkedAt);
+      else if (written && recorded && before && before.domain === e.domain && !!before.verified !== e.verified) {
+        addEvent.run(e.address, e.domain, e.verified ? 'restored' : 'revoked', e.checkedAt);
+      }
     }
   });
 }
@@ -119,13 +126,14 @@ export function hasOtherVerified(db: DatabaseSync, domain: string, address: stri
 }
 
 // The latest first-time verification of address at or after sinceIso, on a domain that already had
-// another address before it.
+// another address before it, or of an address that was earlier bound to another domain (it moved).
 export function recentChangeSince(db: DatabaseSync, address: string, sinceIso: string): string | undefined {
   const row = db
     .prepare(
       `SELECT e.at FROM events e
        WHERE e.address = ? AND e.kind IN ('added', 'replaced') AND e.at >= ?
-         AND EXISTS (SELECT 1 FROM events p WHERE p.domain = e.domain AND p.address != e.address AND p.at < e.at)
+         AND EXISTS (SELECT 1 FROM events p WHERE p.at < e.at
+                     AND ((p.domain = e.domain AND p.address != e.address) OR (p.address = e.address AND p.domain != e.domain)))
        ORDER BY e.at DESC LIMIT 1`,
     )
     .get(address, sinceIso) as { at: string } | undefined;
