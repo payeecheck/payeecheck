@@ -103,7 +103,7 @@ Machine-readable spec: <a href="/openapi.json">/openapi.json</a>. No API key nee
   "verified": true,
   "event": "added"
 }</pre>
-<p>Errors: 401 <code>bad_signature</code> (not signed by the account, expired or tampered), 422 <code>missing_proof</code> (no toml or TXT listing), 422 <code>private_address</code> (domain resolves to a non-public IP), 503 <code>registration_disabled</code> (server has no signing key).</p>
+<p>Errors: 401 <code>bad_signature</code> (not signed by the account, tampered, expired, already used, or issued for another domain: each challenge is valid for the one domain it was requested for, and once), 422 <code>missing_proof</code> (no toml or TXT listing), 422 <code>private_address</code> (domain resolves to a non-public IP), 503 <code>registration_disabled</code> (server has no signing key).</p>
 
 <h2 id="reasons">Reason codes</h2>
 <table>

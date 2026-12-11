@@ -374,3 +374,49 @@ test('15 an unparseable request target gets 400 and the server keeps serving', a
   }
   assert.equal((await fetch(`${base}/healthz`)).status, 200);
 });
+
+test('16 a signed challenge is single-use, bound to its domain, and expires with its time bounds', async (t) => {
+  const client = Keypair.random();
+  const victim = 'victim.example';
+  const attacker = 'attacker.example';
+  const txt = `payeecheck-verification=${client.publicKey()}`;
+  const { deps } = registerServer(PUBLIC_IP, { [victim]: [[txt]], [attacker]: [[txt]] });
+  let clock = NOW.getTime();
+  const { post } = await start(t, { ...deps, now: () => new Date(clock) });
+  const signedFor = async (domain: string) => {
+    const r = await post('/v1/register/challenge', { account: client.publicKey(), domain });
+    return sign(((await r.json()) as { transaction: string }).transaction, client);
+  };
+  const verify = async (transaction: string, domain: string) => {
+    const r = await post('/v1/register/verify', { transaction, domain });
+    return [r.status, ((await r.json()) as { error?: { code: string } }).error?.code] as const;
+  };
+
+  const signed = await signedFor(victim);
+  assert.deepEqual(await verify(signed, attacker), [401, 'bad_signature'], 'cannot be re-bound to another domain');
+  assert.deepEqual((await verify(signed, victim))[0], 200);
+  assert.deepEqual(await verify(signed, victim), [401, 'bad_signature'], 'cannot be replayed');
+
+  const late = await signedFor(victim);
+  clock += 300_001;
+  assert.deepEqual(await verify(late, victim), [401, 'bad_signature'], 'expires after 300 s, no SDK grace');
+
+  const foreign = Keypair.random();
+  const { createChallenge } = await import('./sep10.js');
+  const notIssued = createChallenge({ serverKeypair: foreign, account: client.publicKey(), homeDomain: 'payeecheck.test', webAuthDomain: 'payeecheck.test', networkPassphrase });
+  assert.ok(notIssued.ok);
+  assert.deepEqual(await verify(sign(notIssued.value, client), victim), [401, 'bad_signature'], 'not issued by this server');
+});
+
+test('16b a challenge stays usable after a missing proof, so the client can fix its DNS and retry', async (t) => {
+  const client = Keypair.random();
+  const domain = 'slow-dns.example';
+  const txt: Record<string, string[][]> = {};
+  const { deps } = registerServer(PUBLIC_IP, txt);
+  const { post } = await start(t, deps);
+  const r = await post('/v1/register/challenge', { account: client.publicKey(), domain });
+  const signed = sign(((await r.json()) as { transaction: string }).transaction, client);
+  assert.equal((await post('/v1/register/verify', { transaction: signed, domain })).status, 422);
+  txt[domain] = [[`payeecheck-verification=${client.publicKey()}`]];
+  assert.equal((await post('/v1/register/verify', { transaction: signed, domain })).status, 200);
+});

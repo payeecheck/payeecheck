@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
-import { Keypair, Networks } from '@stellar/stellar-sdk';
+import { Keypair, Networks, Transaction } from '@stellar/stellar-sdk';
 import { check, type CheckDeps, type CheckInput } from './check.js';
 import { listDirectory } from './directory.js';
 import { badRequest, clientIp, field, HttpError, rateLimiter, readBody, readJsonObject, sendError, sendFile, sendJson } from './http.js';
@@ -27,6 +27,8 @@ export interface ServerDeps {
 }
 
 const MAX_ROWS = 1000;
+// Matches the challenge's own time bounds; the SDK alone would accept it for a further 5 minutes of grace.
+const CHALLENGE_TTL_MS = 300_000;
 const CORS_PATHS = new Set(['/v1/check', '/v1/check/batch']);
 
 const SEP10_STATUS: Record<Sep10Failure['code'], number> = {
@@ -103,6 +105,25 @@ export function createServer(deps: ServerDeps): Server {
     });
   const allow = rateLimiter(() => now().getTime());
 
+  // Challenges this server issued and not yet used, by transaction hash (signatures are not part of it).
+  // The account signs no domain, so this binds each challenge to the domain it was asked for and makes it
+  // single-use: a signed XDR cannot be replayed or re-bound to another domain.
+  // ponytail: in-memory, so a restart drops pending challenges (clients ask again); fine for one process.
+  const issued = new Map<string, { domain: string; expiresAt: number }>();
+  const txHash = (xdr: string) => Buffer.from(new Transaction(xdr, networkPassphrase).hash()).toString('hex');
+  // The hash of a live challenge issued for this domain, or undefined. It is deleted only once registration
+  // succeeds, so a client whose proof is not live yet can fix its DNS or toml and retry with the same challenge.
+  function issuedChallenge(xdr: string, domain: string): string | undefined {
+    let hash: string;
+    try {
+      hash = txHash(xdr);
+    } catch {
+      return undefined;
+    }
+    const c = issued.get(hash);
+    return c && c.domain === domain && c.expiresAt > now().getTime() ? hash : undefined;
+  }
+
   // One poisoning lookup per sender per request, so a batch hits Horizon once.
   function checkDeps(): CheckDeps {
     const scorers = new Map<string, Promise<PoisoningScorer>>();
@@ -165,6 +186,9 @@ export function createServer(deps: ServerDeps): Server {
       if (!d.ok) throw sep10Error(d);
       const challenge = createChallenge({ serverKeypair, account, homeDomain, webAuthDomain: homeDomain, networkPassphrase });
       if (!challenge.ok) throw sep10Error(challenge);
+      const t = now().getTime();
+      for (const [h, c] of issued) if (c.expiresAt <= t) issued.delete(h);
+      issued.set(txHash(challenge.value), { domain: d.value, expiresAt: t + CHALLENGE_TTL_MS });
       sendJson(res, 200, { transaction: challenge.value, network_passphrase: networkPassphrase });
     },
 
@@ -176,11 +200,16 @@ export function createServer(deps: ServerDeps): Server {
       const d = normalizeDomain(field(body.domain, 'domain', { required: true, max: 253 })!);
       if (!d.ok) throw sep10Error(d);
       const domain = d.value;
+      const challengeHash = issuedChallenge(signedXdr, domain);
+      if (!challengeHash) {
+        throw new HttpError(401, 'bad_signature', 'challenge was not issued by this server for this domain, has expired, or was already used');
+      }
       const params = { signedXdr, serverAccountId: serverKeypair.publicKey(), homeDomain, webAuthDomain: homeDomain, networkPassphrase };
       // register checks the signature before the proof, so failures map in the same order as before.
       const registered = await register({ ...params, domain, deps: deps.proofDeps });
       if (!registered.ok) throw sep10Error(registered);
       const entry = registered.value;
+      issued.delete(challengeHash);
       const event = registerSep10(db, entry);
       log.info(
         { event: 'register.verified', address: entry.address, domain, method: entry.proof.method, kind: event },

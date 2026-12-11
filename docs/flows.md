@@ -178,11 +178,15 @@ sequenceDiagram
   O->>S: POST /v1/register/challenge {account, domain}
   S->>X: normalizeDomain (no ports, IPs or single-label hosts)
   S->>X: createChallenge (server key, 5-min timeout)
+  S->>S: remember tx hash → domain, expires in 5 min (in memory)
   S-->>O: {transaction, network_passphrase}
   O->>O: sign with the account's master key
   O->>S: POST /v1/register/verify {transaction, domain}
+  alt challenge not issued here, issued for another domain, expired, or already used
+    S-->>O: 401 bad_signature
+  end
   S->>X: verifyChallenge
-  alt bad or expired signature
+  alt bad signature
     S-->>O: 401
   end
   S->>X: register → checkDomainProof
@@ -194,6 +198,7 @@ sequenceDiagram
   else neither proof
     S-->>O: 422 missing_proof (names both)
   else proof ok
+    S->>S: forget the challenge (single-use; kept after a 422 so the client can fix its proof and retry)
     S->>DB: one transaction: upsert payees (source sep10, verified 1)<br/>plus event added, replaced, or restored if revoked for this domain (none if already verified here)
     S-->>O: 200 {address, domain, proof, event}
   end
