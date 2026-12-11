@@ -76,7 +76,7 @@ function say(el, text, link) {
 function update() {
   const risky = result && (result.error || result.status !== 'verified');
   $('ack-row').hidden = !risky;
-  const amountOk = Number($('amount').value) > 0;
+  const amountOk = Number($('amount').value) > 0 && $('amount').checkValidity();
   $('submit').disabled = !address || !result || !amountOk || (risky && !$('ack').checked);
 }
 
@@ -101,9 +101,12 @@ $('connect').addEventListener('click', async () => {
 });
 
 $('recipient').addEventListener('input', (e) => {
+  const recipient = e.target.value.trim();
+  // Same address with different whitespace: the widget will not re-check, so keep the result we have.
+  if (recipient === (check.getAttribute('recipient') ?? '')) return;
   result = null;
   $('ack').checked = false;
-  check.setAttribute('recipient', e.target.value.trim());
+  check.setAttribute('recipient', recipient);
   update();
 });
 
@@ -119,13 +122,17 @@ $('ack').addEventListener('change', update);
 $('send').addEventListener('submit', async (e) => {
   e.preventDefault();
   if ($('submit').disabled) return;
-  $('submit').disabled = true;
+  // Pay exactly the address that was checked, and freeze the form so it cannot change while we sign.
+  const destination = check.getAttribute('recipient');
+  const amount = $('amount').value;
+  const inputs = [$('recipient'), $('amount'), $('ack'), $('submit')];
+  for (const el of inputs) el.disabled = true;
   try {
     say($('out'), 'Building transaction…');
     const server = new Horizon.Server(HORIZON);
     const account = await server.loadAccount(address);
     const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
-      .addOperation(Operation.payment({ destination: $('recipient').value.trim(), asset: Asset.native(), amount: $('amount').value }))
+      .addOperation(Operation.payment({ destination, asset: Asset.native(), amount }))
       .setTimeout(180)
       .build();
     say($('out'), 'Waiting for Freighter signature…');
@@ -138,6 +145,7 @@ $('send').addEventListener('submit', async (e) => {
     const codes = err?.response?.data?.extras?.result_codes;
     say($('out'), `Failed: ${codes ? JSON.stringify(codes) : err.message ?? err}`);
   } finally {
+    for (const el of inputs) el.disabled = false;
     update();
   }
 });
