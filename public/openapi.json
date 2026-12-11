@@ -11,13 +11,14 @@
         "summary": "Check one recipient address",
         "parameters": [
           { "name": "recipient", "in": "query", "required": true, "schema": { "type": "string", "maxLength": 256 }, "description": "G… or M… address" },
-          { "name": "sender", "in": "query", "schema": { "type": "string" }, "description": "Sender G… address; enables lookalike detection" },
+          { "name": "sender", "in": "query", "schema": { "type": "string", "maxLength": 256 }, "description": "Sender G… address; enables lookalike detection" },
           { "name": "expected_domain", "in": "query", "schema": { "type": "string", "maxLength": 253 } }
         ],
         "responses": {
           "200": { "description": "Check result", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CheckResult" } } } },
           "400": { "$ref": "#/components/responses/Error" },
-          "429": { "$ref": "#/components/responses/Error" }
+          "429": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" }
         }
       }
     },
@@ -25,7 +26,7 @@
       "post": {
         "summary": "Check up to 1000 recipients (JSON or CSV, body ≤ 1 MB)",
         "parameters": [
-          { "name": "sender", "in": "query", "schema": { "type": "string" }, "description": "Sender for CSV bodies (JSON bodies use the sender field)" }
+          { "name": "sender", "in": "query", "schema": { "type": "string", "maxLength": 256 }, "description": "Sender for CSV bodies (JSON bodies use the sender field)" }
         ],
         "requestBody": {
           "required": true,
@@ -35,7 +36,7 @@
                 "type": "object",
                 "required": ["recipients"],
                 "properties": {
-                  "sender": { "type": "string" },
+                  "sender": { "type": "string", "maxLength": 256 },
                   "recipients": {
                     "type": "array",
                     "maxItems": 1000,
@@ -45,7 +46,7 @@
                         {
                           "type": "object",
                           "required": ["recipient"],
-                          "properties": { "recipient": { "type": "string" }, "expected_domain": { "type": "string" } }
+                          "properties": { "recipient": { "type": "string", "maxLength": 256 }, "expected_domain": { "type": "string", "maxLength": 253 } }
                         }
                       ]
                     }
@@ -68,7 +69,8 @@
           },
           "400": { "$ref": "#/components/responses/Error" },
           "413": { "$ref": "#/components/responses/Error" },
-          "429": { "$ref": "#/components/responses/Error" }
+          "429": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" }
         }
       }
     },
@@ -94,7 +96,9 @@
                 }
               }
             }
-          }
+          },
+          "429": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" }
         }
       }
     },
@@ -108,7 +112,7 @@
               "schema": {
                 "type": "object",
                 "required": ["account", "domain"],
-                "properties": { "account": { "type": "string" }, "domain": { "type": "string" } }
+                "properties": { "account": { "type": "string", "maxLength": 256 }, "domain": { "type": "string", "maxLength": 253 } }
               }
             }
           }
@@ -127,6 +131,7 @@
           },
           "400": { "$ref": "#/components/responses/Error" },
           "429": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
           "503": { "$ref": "#/components/responses/Error" }
         }
       }
@@ -141,17 +146,44 @@
               "schema": {
                 "type": "object",
                 "required": ["transaction", "domain"],
-                "properties": { "transaction": { "type": "string" }, "domain": { "type": "string" } }
+                "properties": { "transaction": { "type": "string", "maxLength": 20000 }, "domain": { "type": "string", "maxLength": 253 } }
               }
             }
           }
         },
         "responses": {
-          "200": { "description": "Registered and verified" },
+          "200": {
+            "description": "Registered and verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["address", "domain", "source", "proof", "verified", "event"],
+                  "properties": {
+                    "address": { "type": "string" },
+                    "domain": { "type": "string" },
+                    "source": { "const": "sep10" },
+                    "verified": { "const": true },
+                    "event": { "enum": ["added", "replaced", "restored", null], "description": "History event written; null when the address was already verified for this domain" },
+                    "proof": {
+                      "type": "object",
+                      "required": ["method", "challenge_tx_hash", "checked_at"],
+                      "properties": {
+                        "method": { "enum": ["toml", "dns_txt"] },
+                        "challenge_tx_hash": { "type": "string" },
+                        "checked_at": { "type": "string", "format": "date-time" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "400": { "$ref": "#/components/responses/Error" },
           "401": { "$ref": "#/components/responses/Error" },
           "422": { "$ref": "#/components/responses/Error" },
           "429": { "$ref": "#/components/responses/Error" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
           "503": { "$ref": "#/components/responses/Error" }
         }
       }
@@ -197,7 +229,12 @@
       }
     },
     "responses": {
-      "Error": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+      "Error": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "MethodNotAllowed": {
+        "description": "Known route, wrong method (method_not_allowed). The Allow header lists the right ones; HEAD works wherever GET does. Any unknown route returns 404 not_found.",
+        "headers": { "Allow": { "schema": { "type": "string" } } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
     }
   }
 }
