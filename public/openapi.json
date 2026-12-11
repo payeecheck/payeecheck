@@ -7,6 +7,7 @@
     "description": "PayeeCheck tells a sender whether a Stellar address belongs to the organisation they mean to pay, before they sign. It keeps a directory that binds addresses to web domains (the domain's `stellar.toml` lists the address **and** the account's on-chain `home_domain` points back, or the business proved control with SEP-10 plus a toml or DNS TXT record), and it reads the sender's payment history for lookalike addresses (address poisoning).\n\nPayeeCheck advises; it never holds funds and never blocks a payment.\n\n**Status.** `verified` means no reason to worry was found. `warning` comes with one or more `reasons`; show each to the user before they sign.\n\n**Limits.** 60 requests per minute per IP on `/v1/check*` and `/v1/directory`, 10 per minute on `/v1/register/*`; over the limit is `429` with `Retry-After`. Bodies are at most 1 MB and batches at most 1000 rows.\n\n**Errors** are JSON: `{\"error\":{\"code\":\"snake_case\",\"message\":\"human text\"}}`. Branch on `code`, never on `message`. An unknown route is `404 not_found`; a known route with the wrong method is `405 method_not_allowed` with an `Allow` header. `HEAD` works wherever `GET` does.\n\nGuide with curl examples: [/docs](/docs)."
   },
   "servers": [{ "url": "/", "description": "This server" }],
+  "security": [],
   "tags": [
     { "name": "Check", "description": "Check recipients before a payment is signed. Read-only; CORS enabled so wallets can call it from the browser." },
     { "name": "Directory", "description": "The verified addresses and the proof behind each." },
