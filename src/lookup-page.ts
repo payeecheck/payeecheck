@@ -72,7 +72,7 @@ export function renderLookupPage(p: { address?: string; sender?: string; senderI
 </form>
 ${p.senderInvalid ? '<p class="result warning" role="alert">Your address is not a valid Stellar address, so the lookalike check did not run.</p>' : ''}
 ${p.result ? renderResult(p.result) : ''}
-<p class="muted"><a href="/docs">API documentation</a></p>
+<p class="muted"><a href="/docs">API documentation</a> · <a href="/docs/api">API explorer</a></p>
 </body>
 </html>
 `;

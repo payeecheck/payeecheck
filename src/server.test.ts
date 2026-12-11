@@ -500,3 +500,28 @@ test('20 a muxed sender is decoded for the lookalike check; a garbage sender is 
   const page = await (await fetch(`${base}/?address=GABC&sender=garbage`)).text();
   assert.match(page, /lookalike check did not run/);
 });
+
+test('21 openapi.json: every operation exists on the server, every $ref resolves, real responses carry the required fields', async (t) => {
+  const { base } = await start(t);
+  const spec = (await (await fetch(`${base}/openapi.json`)).json()) as {
+    paths: Record<string, Record<string, unknown>>;
+    components: { schemas: Record<string, { required?: string[] }> };
+  };
+  for (const [path, ops] of Object.entries(spec.paths)) {
+    for (const method of Object.keys(ops)) {
+      const res = await fetch(base + path, { method: method.toUpperCase(), headers: { 'content-type': 'application/json' }, body: method === 'get' ? undefined : '{}' });
+      assert.ok(![404, 405].includes(res.status), `${method.toUpperCase()} ${path} -> ${res.status}`);
+    }
+  }
+  const text = JSON.stringify(spec);
+  for (const [, ref] of text.matchAll(/"\$ref":"#\/([^"]+)"/g)) {
+    const target = ref.split('/').reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], spec);
+    assert.ok(target, `unresolved $ref #/${ref}`);
+  }
+  const result = (await (await fetch(`${base}/v1/check?recipient=GABC`)).json()) as Record<string, unknown>;
+  for (const key of spec.components.schemas.CheckResult.required!) assert.ok(key in result, `CheckResult.${key}`);
+
+  const explorer = await fetch(`${base}/docs/api`);
+  assert.equal(explorer.status, 200);
+  assert.match(await explorer.text(), /SwaggerUIBundle\(\{\s*url: '\/openapi\.json'/);
+});

@@ -2,60 +2,106 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PayeeCheck API",
-    "version": "1.0.0",
-    "description": "Payee verification for Stellar payments. Human docs: /docs"
+    "version": "1.1.0",
+    "summary": "Who does this Stellar address belong to, and is it safe to pay?",
+    "description": "PayeeCheck tells a sender whether a Stellar address belongs to the organisation they mean to pay, before they sign. It keeps a directory that binds addresses to web domains (the domain's `stellar.toml` lists the address **and** the account's on-chain `home_domain` points back, or the business proved control with SEP-10 plus a toml or DNS TXT record), and it reads the sender's payment history for lookalike addresses (address poisoning).\n\nPayeeCheck advises; it never holds funds and never blocks a payment.\n\n**Status.** `verified` means no reason to worry was found. `warning` comes with one or more `reasons`; show each to the user before they sign.\n\n**Limits.** 60 requests per minute per IP on `/v1/check*` and `/v1/directory`, 10 per minute on `/v1/register/*`; over the limit is `429` with `Retry-After`. Bodies are at most 1 MB and batches at most 1000 rows.\n\n**Errors** are JSON: `{\"error\":{\"code\":\"snake_case\",\"message\":\"human text\"}}`. Branch on `code`, never on `message`. An unknown route is `404 not_found`; a known route with the wrong method is `405 method_not_allowed` with an `Allow` header. `HEAD` works wherever `GET` does.\n\nGuide with curl examples: [/docs](/docs)."
   },
+  "servers": [{ "url": "/", "description": "This server" }],
+  "tags": [
+    { "name": "Check", "description": "Check recipients before a payment is signed. Read-only; CORS enabled so wallets can call it from the browser." },
+    { "name": "Directory", "description": "The verified addresses and the proof behind each." },
+    { "name": "Registration", "description": "A business proves it controls an address (SEP-10) and owns a domain (stellar.toml or DNS TXT) to join the directory." },
+    { "name": "Operations", "description": "Health check for load balancers and uptime monitors." }
+  ],
   "paths": {
     "/v1/check": {
       "get": {
+        "tags": ["Check"],
+        "operationId": "checkRecipient",
         "summary": "Check one recipient address",
+        "description": "Returns who the address belongs to and every reason to warn. Pass `sender` to also check the sender's payment history for a lookalike of an address they paid before. Pass `expected_domain` to warn when the address belongs to another organisation.",
         "parameters": [
-          { "name": "recipient", "in": "query", "required": true, "schema": { "type": "string", "maxLength": 256 }, "description": "G… or M… address" },
-          { "name": "sender", "in": "query", "schema": { "type": "string", "maxLength": 256 }, "description": "Sender G… or M… address; enables lookalike detection. Any other value is a 400." },
-          { "name": "expected_domain", "in": "query", "schema": { "type": "string", "maxLength": 253 } }
+          {
+            "name": "recipient", "in": "query", "required": true,
+            "description": "The address about to be paid: G… account or M… muxed account. An invalid address is not an error; the result is `warning` with reason `invalid`.",
+            "schema": { "type": "string", "maxLength": 256 },
+            "examples": {
+              "verified": { "summary": "Circle's USDC issuer (verified)", "value": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN" },
+              "lookalike": { "summary": "Testnet lookalike from the staged poisoning attack (use with the victim as sender)", "value": "GDPJ33HPVLTZ4E5DGV6DNJZFO3VIQK6G323RUZGOAKK7PMSOVB26P6YM" },
+              "invalid": { "summary": "Broken checksum", "value": "GABC" }
+            }
+          },
+          {
+            "name": "sender", "in": "query",
+            "description": "The paying account (G… or M…). Enables lookalike detection against its payment history on the server's Horizon network. Any other value is a `400` rather than a silently skipped check.",
+            "schema": { "type": "string", "maxLength": 256 },
+            "examples": {
+              "none": { "summary": "No sender", "value": "" },
+              "victim": { "summary": "Testnet victim of the staged poisoning attack", "value": "GBW44WCG7A2UZDPRO2ZIQEWX3WIFBWNZFE2FJGFHYZ5UNL5S47Z3XLY5" }
+            }
+          },
+          {
+            "name": "expected_domain", "in": "query",
+            "description": "The domain of the organisation the user means to pay. A verified address on another domain gets reason `domain_mismatch`.",
+            "schema": { "type": "string", "maxLength": 253 },
+            "example": "circle.com"
+          }
         ],
         "responses": {
-          "200": { "description": "Check result", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CheckResult" } } } },
-          "400": { "$ref": "#/components/responses/Error" },
-          "429": { "$ref": "#/components/responses/Error" },
-          "405": { "$ref": "#/components/responses/MethodNotAllowed" }
+          "200": {
+            "description": "The check result. Always 200 for a well-formed request, whatever the verdict.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CheckResult" },
+                "examples": {
+                  "verified": { "$ref": "#/components/examples/Verified" },
+                  "lookalike": { "$ref": "#/components/examples/Lookalike" },
+                  "domainMismatch": { "$ref": "#/components/examples/DomainMismatch" },
+                  "invalid": { "$ref": "#/components/examples/Invalid" }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "429": { "$ref": "#/components/responses/RateLimited" }
         }
       }
     },
     "/v1/check/batch": {
       "post": {
-        "summary": "Check up to 1000 recipients (JSON or CSV, body ≤ 1 MB)",
+        "tags": ["Check"],
+        "operationId": "checkBatch",
+        "summary": "Check up to 1000 recipients at once (a payout file)",
+        "description": "Returns one `CheckResult` per row, in the same order. Send JSON, or a CSV file as it comes out of a payout export. The sender's payment history is fetched once per batch.\n\nCSV (`text/csv` or `application/csv`): RFC 4180 quoting; columns `recipient[,expected_domain]`, further columns ignored. The header row is optional: a first row whose first cell is `recipient`, `address`, `account`, `destination` or `wallet` is skipped. For CSV, pass `sender` as a query parameter.",
         "parameters": [
-          { "name": "sender", "in": "query", "schema": { "type": "string", "maxLength": 256 }, "description": "Sender for CSV bodies (JSON bodies use the sender field)" }
+          {
+            "name": "sender", "in": "query",
+            "description": "Sender for CSV bodies (JSON bodies use the `sender` field, which wins when both are given). G… or M…; any other value is a `400`.",
+            "schema": { "type": "string", "maxLength": 256 }
+          }
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["recipients"],
-                "properties": {
-                  "sender": { "type": "string", "maxLength": 256 },
-                  "recipients": {
-                    "type": "array",
-                    "maxItems": 1000,
-                    "items": {
-                      "oneOf": [
-                        { "type": "string" },
-                        {
-                          "type": "object",
-                          "required": ["recipient"],
-                          "properties": { "recipient": { "type": "string", "maxLength": 256 }, "expected_domain": { "type": "string", "maxLength": 253 } }
-                        }
-                      ]
-                    }
+              "schema": { "$ref": "#/components/schemas/BatchRequest" },
+              "examples": {
+                "mixed": {
+                  "summary": "Bare addresses and rows with an expected domain",
+                  "value": {
+                    "recipients": [
+                      "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+                      { "recipient": "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2", "expected_domain": "stellar.org" },
+                      "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7"
+                    ]
                   }
                 }
               }
             },
             "text/csv": {
-              "schema": { "type": "string", "description": "Columns recipient[,expected_domain], RFC 4180 quoting, extra columns ignored. Header row optional: a first row starting with recipient, address, account, destination or wallet is skipped." }
+              "schema": { "type": "string", "description": "RFC 4180 CSV: recipient[,expected_domain]" },
+              "example": "recipient,expected_domain\nGA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN,circle.com\nGDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2,stellar.org\nGAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7\n"
             },
             "application/csv": {
               "schema": { "type": "string", "description": "Same as text/csv" }
@@ -65,46 +111,61 @@
         "responses": {
           "200": {
             "description": "One result per row, same order",
-            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/CheckResult" } } } }
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/CheckResult" } },
+                "example": [
+                  { "recipient": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", "status": "verified", "org_name": "Circle Internet Financial, LLC", "domain": "circle.com", "reasons": [], "checked_at": "2026-12-11T04:20:08.334Z" },
+                  { "recipient": "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2", "status": "warning", "org_name": "Circle Internet Financial, LLC", "domain": "circle.com", "reasons": [{ "code": "domain_mismatch", "expected": "stellar.org" }], "checked_at": "2026-12-11T04:20:08.334Z" },
+                  { "recipient": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7", "status": "warning", "org_name": null, "domain": null, "reasons": [{ "code": "unknown" }], "checked_at": "2026-12-11T04:20:08.334Z" }
+                ]
+              }
+            }
           },
-          "400": { "$ref": "#/components/responses/Error" },
-          "413": { "$ref": "#/components/responses/Error" },
-          "429": { "$ref": "#/components/responses/Error" },
-          "405": { "$ref": "#/components/responses/MethodNotAllowed" }
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "413": {
+            "description": "More than 1000 rows (`too_many_rows`) or a body over 1 MB (`payload_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": { "code": "too_many_rows", "message": "at most 1000 recipients per batch" } }
+              }
+            }
+          },
+          "429": { "$ref": "#/components/responses/RateLimited" }
         }
       }
     },
     "/v1/directory": {
       "get": {
-        "summary": "All verified entries with their proof",
+        "tags": ["Directory"],
+        "operationId": "listDirectory",
+        "summary": "List every verified address with its proof",
+        "description": "Sorted by domain, then address. Each entry carries the proof anyone can re-check: the toml URL and on-chain home domain for crawled entries, or the SEP-10 challenge hash and proof method for registered ones. A daily re-check revokes entries whose proof is gone.",
         "responses": {
           "200": {
-            "description": "Directory",
+            "description": "The directory",
             "content": {
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "address": { "type": "string" },
-                      "domain": { "type": "string" },
-                      "org_name": { "type": ["string", "null"] },
-                      "proof": { "type": "object" }
-                    }
-                  }
-                }
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/DirectoryEntry" } },
+                "example": [
+                  { "address": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", "domain": "circle.com", "org_name": "Circle Internet Financial, LLC", "proof": { "toml_url": "https://circle.com/.well-known/stellar.toml", "home_domain": "circle.com", "checked_at": "2026-12-09T17:39:22.457Z" } }
+                ]
               }
             }
           },
-          "429": { "$ref": "#/components/responses/Error" },
-          "405": { "$ref": "#/components/responses/MethodNotAllowed" }
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "429": { "$ref": "#/components/responses/RateLimited" }
         }
       }
     },
     "/v1/register/challenge": {
       "post": {
-        "summary": "Get a SEP-10 challenge to prove you own an account",
+        "tags": ["Registration"],
+        "operationId": "registerChallenge",
+        "summary": "Step 1: get a SEP-10 challenge for an account and domain",
+        "description": "Returns an unsigned challenge transaction (SEP-10). Sign it with the account's master key (for example in Freighter) and send it to `/v1/register/verify` with the same domain within 5 minutes. A challenge is valid for the one domain it was requested for, and once.\n\nBefore verifying, publish the proof: list the account in the domain's `stellar.toml` `ACCOUNTS`, or add a DNS TXT record `payeecheck-verification=<account>` on the domain.",
         "requestBody": {
           "required": true,
           "content": {
@@ -112,33 +173,45 @@
               "schema": {
                 "type": "object",
                 "required": ["account", "domain"],
-                "properties": { "account": { "type": "string", "maxLength": 256 }, "domain": { "type": "string", "maxLength": 253 } }
-              }
+                "properties": {
+                  "account": { "type": "string", "maxLength": 256, "description": "The G… account to register" },
+                  "domain": { "type": "string", "maxLength": 253, "description": "A public hostname you control: no scheme, port, path or IP" }
+                }
+              },
+              "example": { "account": "GBW44WCG7A2UZDPRO2ZIQEWX3WIFBWNZFE2FJGFHYZ5UNL5S47Z3XLY5", "domain": "demo-biz.example.com" }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Unsigned challenge transaction (valid 5 minutes)",
+            "description": "Unsigned challenge transaction, valid 5 minutes",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": { "transaction": { "type": "string" }, "network_passphrase": { "type": "string" } }
-                }
+                  "required": ["transaction", "network_passphrase"],
+                  "properties": {
+                    "transaction": { "type": "string", "description": "Base64 XDR of the challenge transaction" },
+                    "network_passphrase": { "type": "string", "description": "Network to sign for" }
+                  }
+                },
+                "example": { "transaction": "AAAAAgAAAAA0idS68weHbY6jJ+0fpUh+…", "network_passphrase": "Test SDF Network ; September 2015" }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/Error" },
-          "429": { "$ref": "#/components/responses/Error" },
+          "400": { "$ref": "#/components/responses/RegistrationBadRequest" },
           "405": { "$ref": "#/components/responses/MethodNotAllowed" },
-          "503": { "$ref": "#/components/responses/Error" }
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/RegistrationDisabled" }
         }
       }
     },
     "/v1/register/verify": {
       "post": {
-        "summary": "Submit the signed challenge; the domain must list the account in stellar.toml or a DNS TXT record",
+        "tags": ["Registration"],
+        "operationId": "registerVerify",
+        "summary": "Step 2: submit the signed challenge and prove the domain",
+        "description": "Checks the signature, then the domain proof (`stellar.toml` ACCOUNTS or DNS TXT `payeecheck-verification=<account>`), and stores the address as verified. After a `422` the same challenge can be sent again once the proof is live, until it expires.",
         "requestBody": {
           "required": true,
           "content": {
@@ -146,7 +219,10 @@
               "schema": {
                 "type": "object",
                 "required": ["transaction", "domain"],
-                "properties": { "transaction": { "type": "string", "maxLength": 20000 }, "domain": { "type": "string", "maxLength": 253 } }
+                "properties": {
+                  "transaction": { "type": "string", "maxLength": 20000, "description": "The challenge from step 1, signed by the account (base64 XDR)" },
+                  "domain": { "type": "string", "maxLength": 253, "description": "The same domain as in step 1" }
+                }
               }
             }
           }
@@ -156,84 +232,251 @@
             "description": "Registered and verified",
             "content": {
               "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": ["address", "domain", "source", "proof", "verified", "event"],
-                  "properties": {
-                    "address": { "type": "string" },
-                    "domain": { "type": "string" },
-                    "source": { "const": "sep10" },
-                    "verified": { "const": true },
-                    "event": { "enum": ["added", "replaced", "restored", null], "description": "History event written; null when the address was already verified for this domain" },
-                    "proof": {
-                      "type": "object",
-                      "required": ["method", "challenge_tx_hash", "checked_at"],
-                      "properties": {
-                        "method": { "enum": ["toml", "dns_txt"] },
-                        "challenge_tx_hash": { "type": "string" },
-                        "checked_at": { "type": "string", "format": "date-time" }
-                      }
-                    }
-                  }
+                "schema": { "$ref": "#/components/schemas/Registration" },
+                "example": { "address": "GBW44WCG7A2UZDPRO2ZIQEWX3WIFBWNZFE2FJGFHYZ5UNL5S47Z3XLY5", "domain": "demo-biz.example.com", "source": "sep10", "proof": { "method": "dns_txt", "challenge_tx_hash": "3f7c…", "checked_at": "2026-12-11T04:25:00.000Z" }, "verified": true, "event": "added" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/RegistrationBadRequest" },
+          "401": {
+            "description": "`bad_signature`: not signed by the account, tampered, expired, already used, or issued for another domain",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": { "code": "bad_signature", "message": "challenge was not issued by this server for this domain, has expired, or was already used" } }
+              }
+            }
+          },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "422": {
+            "description": "`missing_proof`: neither the toml nor a TXT record lists the account; `private_address`: the domain resolves to a non-public IP",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "examples": {
+                  "missingProof": { "value": { "error": { "code": "missing_proof", "message": "no domain proof for G… at demo-biz.example.com: stellar.toml ACCOUNTS does not list it and no DNS TXT record \"payeecheck-verification=G…\"" } } },
+                  "privateAddress": { "value": { "error": { "code": "private_address", "message": "internal.example resolves to a non-public address (10.0.0.1)" } } }
                 }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/Error" },
-          "401": { "$ref": "#/components/responses/Error" },
-          "422": { "$ref": "#/components/responses/Error" },
-          "429": { "$ref": "#/components/responses/Error" },
-          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
-          "503": { "$ref": "#/components/responses/Error" }
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/RegistrationDisabled" }
         }
       }
     },
     "/healthz": {
-      "get": { "summary": "Liveness and database check", "responses": { "200": { "description": "{\"ok\":true}" } } }
+      "get": {
+        "tags": ["Operations"],
+        "operationId": "health",
+        "summary": "Liveness and database check",
+        "description": "200 when the process is up and the database answers. Not rate-limited. `HEAD` works too.",
+        "responses": {
+          "200": {
+            "description": "Healthy",
+            "content": { "application/json": { "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "const": true } } }, "example": { "ok": true } } }
+          },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "500": {
+            "description": "The database did not answer",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": { "code": "internal", "message": "internal error" } } } }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
-      "Reason": {
-        "type": "object",
-        "required": ["code"],
-        "properties": {
-          "code": { "enum": ["invalid", "unknown", "revoked", "recently_changed", "domain_mismatch", "lookalike"] },
-          "since": { "type": "string", "format": "date-time" },
-          "expected": { "type": "string" },
-          "similar_to": { "type": "string" },
-          "tiny_inbound_tx": { "type": "string" }
-        }
-      },
       "CheckResult": {
         "type": "object",
         "required": ["recipient", "status", "org_name", "domain", "reasons", "checked_at"],
         "properties": {
-          "recipient": { "type": "string" },
-          "muxed": { "type": "string" },
-          "status": { "enum": ["verified", "warning"] },
-          "org_name": { "type": ["string", "null"] },
-          "domain": { "type": ["string", "null"] },
-          "reasons": { "type": "array", "items": { "$ref": "#/components/schemas/Reason" } },
+          "recipient": { "type": "string", "description": "The G… account checked (decoded from M… when a muxed address was given)" },
+          "muxed": { "type": "string", "description": "The M… address as given, when it was muxed" },
+          "status": { "enum": ["verified", "warning"], "description": "`verified` when there is no reason to warn" },
+          "org_name": { "type": ["string", "null"], "description": "From the domain's stellar.toml ORG_NAME, when known" },
+          "domain": { "type": ["string", "null"], "description": "The domain the address is bound to; null when unknown or never verified" },
+          "reasons": { "type": "array", "items": { "$ref": "#/components/schemas/Reason" }, "description": "Empty when verified. Show every one to the user." },
           "checked_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Reason": {
+        "description": "Why the result is a warning. Branch on `code`; new codes may be added, so treat an unknown code as a warning too.",
+        "oneOf": [
+          { "$ref": "#/components/schemas/ReasonInvalid" },
+          { "$ref": "#/components/schemas/ReasonUnknown" },
+          { "$ref": "#/components/schemas/ReasonRevoked" },
+          { "$ref": "#/components/schemas/ReasonRecentlyChanged" },
+          { "$ref": "#/components/schemas/ReasonDomainMismatch" },
+          { "$ref": "#/components/schemas/ReasonLookalike" }
+        ],
+        "discriminator": {
+          "propertyName": "code",
+          "mapping": {
+            "invalid": "#/components/schemas/ReasonInvalid",
+            "unknown": "#/components/schemas/ReasonUnknown",
+            "revoked": "#/components/schemas/ReasonRevoked",
+            "recently_changed": "#/components/schemas/ReasonRecentlyChanged",
+            "domain_mismatch": "#/components/schemas/ReasonDomainMismatch",
+            "lookalike": "#/components/schemas/ReasonLookalike"
+          }
+        }
+      },
+      "ReasonInvalid": {
+        "type": "object", "required": ["code"],
+        "description": "Not a valid Stellar address: wrong format or checksum (often a typo).",
+        "properties": { "code": { "const": "invalid" } }
+      },
+      "ReasonUnknown": {
+        "type": "object", "required": ["code"],
+        "description": "Not in the directory: no organisation has proved it owns this address.",
+        "properties": { "code": { "const": "unknown" } }
+      },
+      "ReasonRevoked": {
+        "type": "object", "required": ["code"],
+        "description": "Was verified, but its proof is gone (dropped from the toml, home_domain changed, or the DNS record removed).",
+        "properties": { "code": { "const": "revoked" } }
+      },
+      "ReasonRecentlyChanged": {
+        "type": "object", "required": ["code", "since"],
+        "description": "Verified, but bound in the last 30 days as a new address for its domain, or moved from another domain. Payment-detail fraud starts with a \"new wallet\"; confirm with the payee.",
+        "properties": { "code": { "const": "recently_changed" }, "since": { "type": "string", "format": "date-time" } }
+      },
+      "ReasonDomainMismatch": {
+        "type": "object", "required": ["code", "expected"],
+        "description": "Verified, but for another domain than the `expected_domain` given.",
+        "properties": { "code": { "const": "domain_mismatch" }, "expected": { "type": "string" } }
+      },
+      "ReasonLookalike": {
+        "type": "object", "required": ["code", "similar_to"],
+        "description": "Shares its first and last characters with an address the sender has paid before, but is different (address poisoning). `tiny_inbound_tx` is the tiny payment it sent the sender, when found.",
+        "properties": {
+          "code": { "const": "lookalike" },
+          "similar_to": { "type": "string", "description": "The address it imitates" },
+          "tiny_inbound_tx": { "type": "string", "description": "Hash of the poisoning payment" }
+        }
+      },
+      "BatchRequest": {
+        "type": "object",
+        "required": ["recipients"],
+        "properties": {
+          "sender": { "type": "string", "maxLength": 256, "description": "G… or M…; enables lookalike detection for every row" },
+          "recipients": {
+            "type": "array", "minItems": 1, "maxItems": 1000,
+            "items": {
+              "oneOf": [
+                { "type": "string", "maxLength": 256, "description": "Just the address" },
+                {
+                  "type": "object", "required": ["recipient"],
+                  "properties": {
+                    "recipient": { "type": "string", "maxLength": 256 },
+                    "expected_domain": { "type": "string", "maxLength": 253 }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "DirectoryEntry": {
+        "type": "object",
+        "required": ["address", "domain", "org_name", "proof"],
+        "properties": {
+          "address": { "type": "string" },
+          "domain": { "type": "string" },
+          "org_name": { "type": ["string", "null"] },
+          "proof": { "oneOf": [{ "$ref": "#/components/schemas/TomlProof" }, { "$ref": "#/components/schemas/Sep10Proof" }] }
+        }
+      },
+      "TomlProof": {
+        "type": "object", "required": ["toml_url", "home_domain", "checked_at"],
+        "description": "Crawled: the toml lists the address and the account's home_domain points back.",
+        "properties": {
+          "toml_url": { "type": "string", "format": "uri" },
+          "home_domain": { "type": "string" },
+          "checked_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Sep10Proof": {
+        "type": "object", "required": ["method", "challenge_tx_hash", "checked_at"],
+        "description": "Registered: SEP-10 signature plus a toml or DNS TXT proof.",
+        "properties": {
+          "method": { "enum": ["toml", "dns_txt"] },
+          "challenge_tx_hash": { "type": "string" },
+          "checked_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Registration": {
+        "type": "object",
+        "required": ["address", "domain", "source", "proof", "verified", "event"],
+        "properties": {
+          "address": { "type": "string" },
+          "domain": { "type": "string" },
+          "source": { "const": "sep10" },
+          "verified": { "const": true },
+          "event": { "enum": ["added", "replaced", "restored", null], "description": "History event written; null when the address was already verified for this domain" },
+          "proof": { "$ref": "#/components/schemas/Sep10Proof" }
         }
       },
       "Error": {
         "type": "object",
+        "required": ["error"],
         "properties": {
           "error": {
             "type": "object",
-            "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+            "required": ["code", "message"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable machine code",
+                "examples": ["bad_request", "not_found", "method_not_allowed", "too_many_rows", "payload_too_large", "rate_limited", "invalid_domain", "invalid_account", "bad_signature", "missing_proof", "private_address", "registration_disabled", "internal"]
+              },
+              "message": { "type": "string", "description": "Human text; may change" }
+            }
           }
         }
       }
     },
     "responses": {
-      "Error": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "BadRequest": {
+        "description": "`bad_request`: missing, malformed or oversized input",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": { "code": "bad_request", "message": "recipient is required" } } } }
+      },
+      "RegistrationBadRequest": {
+        "description": "`bad_request`, `invalid_account` (not a G… account) or `invalid_domain` (not a public hostname)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": { "code": "invalid_domain", "message": "invalid domain: \"localhost:8080\"" } } } }
+      },
+      "RegistrationDisabled": {
+        "description": "`registration_disabled`: this server has no SEP-10 signing key",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": { "code": "registration_disabled", "message": "registration is not configured on this server" } } } }
+      },
+      "RateLimited": {
+        "description": "`rate_limited`: too many requests from this IP",
+        "headers": { "Retry-After": { "description": "Seconds to wait", "schema": { "type": "integer" } } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": { "code": "rate_limited", "message": "too many requests, slow down" } } } }
+      },
       "MethodNotAllowed": {
-        "description": "Known route, wrong method (method_not_allowed). The Allow header lists the right ones; HEAD works wherever GET does. Any unknown route returns 404 not_found.",
-        "headers": { "Allow": { "schema": { "type": "string" } } },
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+        "description": "`method_not_allowed`: known route, wrong method. `Allow` lists the right ones; `HEAD` works wherever `GET` does. Unknown routes are `404 not_found`.",
+        "headers": { "Allow": { "schema": { "type": "string" }, "example": "GET, HEAD" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": { "code": "method_not_allowed", "message": "use POST" } } } }
+      }
+    },
+    "examples": {
+      "Verified": {
+        "summary": "Verified payee",
+        "value": { "recipient": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", "status": "verified", "org_name": "Circle Internet Financial, LLC", "domain": "circle.com", "reasons": [], "checked_at": "2026-12-11T04:20:08.334Z" }
+      },
+      "Lookalike": {
+        "summary": "Address poisoning: unknown lookalike that sent the sender a tiny payment",
+        "value": { "recipient": "GDPJ33HPVLTZ4E5DGV6DNJZFO3VIQK6G323RUZGOAKK7PMSOVB26P6YM", "status": "warning", "org_name": null, "domain": null, "reasons": [{ "code": "unknown" }, { "code": "lookalike", "similar_to": "GDPJ32HLGYSYY6VDFUZOOIQEBTBPJBZV3RKQLVVTJAYP5VKB7W2GP6YM", "tiny_inbound_tx": "b95200a261d109629d29598cc8814fe9b01aba2d035270f56eef7330c38a8f31" }], "checked_at": "2026-12-11T04:20:08.352Z" }
+      },
+      "DomainMismatch": {
+        "summary": "Verified, but for another organisation than expected",
+        "value": { "recipient": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", "status": "warning", "org_name": "Circle Internet Financial, LLC", "domain": "circle.com", "reasons": [{ "code": "domain_mismatch", "expected": "stellar.org" }], "checked_at": "2026-12-11T04:20:10.222Z" }
+      },
+      "Invalid": {
+        "summary": "Typo: the checksum fails",
+        "value": { "recipient": "GABC", "status": "warning", "org_name": null, "domain": null, "reasons": [{ "code": "invalid" }], "checked_at": "2026-12-11T04:20:10.222Z" }
       }
     }
   }

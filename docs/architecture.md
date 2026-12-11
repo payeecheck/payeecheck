@@ -8,7 +8,7 @@ Related documents:
 - [flows.md](flows.md): sequence diagrams for crawl, recheck, check, batch, registration, the widget, the poisoning script and deploy
 - [logging.md](logging.md): logging standard
 - [../deploy/README.md](../deploy/README.md): server runbook
-- `/docs` on a running server: public API reference (`public/docs.html`, `public/openapi.json`)
+- `/docs` on a running server: public API reference (`public/docs.html`, `public/openapi.json`); `/docs/api`: Swagger UI explorer over the same spec (`public/swagger.html`)
 
 ## System context
 
@@ -101,7 +101,7 @@ flowchart TD
 | `POST /v1/register/challenge` | Builds a SEP-10 challenge. 503 when `SEP10_SIGNING_SECRET` is unset. | 10/min |
 | `POST /v1/register/verify` | Verifies the signed challenge, checks the domain proof (422 `private_address` if the domain resolves to a private IP), stores the entry. | 10/min |
 | `GET /` and `GET /?address=` | Lookup page, server-rendered, no JavaScript and no wallet. | 60/min with `address` |
-| `GET /docs`, `GET /openapi.json` | API reference. | none |
+| `GET /docs`, `GET /docs/api`, `GET /openapi.json` | API reference, Swagger UI explorer, OpenAPI 3.1 spec. | none |
 | `GET /static/*` | Files from `public/` (widget, demo wallet). Path traversal returns 404. | none |
 
 Errors are `{"error": {"code", "message"}}`. Every request produces one log line with `req_id`, `method`, `route`, `status` and `duration_ms`.

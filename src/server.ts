@@ -245,6 +245,7 @@ export function createServer(deps: ServerDeps): Server {
     },
 
     'GET /docs': ({ res }) => sendFile(res, 'docs.html'),
+    'GET /docs/api': ({ res }) => sendFile(res, 'swagger.html'),
     'GET /openapi.json': ({ res }) => sendFile(res, 'openapi.json'),
 
     'GET /': async ({ res, url }) => {
