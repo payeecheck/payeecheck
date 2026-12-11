@@ -40,7 +40,7 @@ function renderResult(r: CheckResult): string {
 </section>`;
 }
 
-export function renderLookupPage(p: { address?: string; sender?: string; result?: CheckResult }): string {
+export function renderLookupPage(p: { address?: string; sender?: string; senderInvalid?: boolean; result?: CheckResult }): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -70,6 +70,7 @@ export function renderLookupPage(p: { address?: string; sender?: string; result?
   <input id="sender" name="sender" value="${escapeHtml(p.sender ?? '')}" autocomplete="off" spellcheck="false">
   <button type="submit">Check</button>
 </form>
+${p.senderInvalid ? '<p class="result warning" role="alert">Your address is not a valid Stellar address, so the lookalike check did not run.</p>' : ''}
 ${p.result ? renderResult(p.result) : ''}
 <p class="muted"><a href="/docs">API documentation</a></p>
 </body>

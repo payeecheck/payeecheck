@@ -35,6 +35,13 @@ export interface CheckDeps {
 
 const RECENT_MS = 30 * 86_400_000;
 
+// The G… account behind a G… or muxed M… address, or undefined when it is neither.
+export function accountOf(raw: string): string | undefined {
+  const a = raw.trim();
+  if (StrKey.isValidEd25519PublicKey(a)) return a;
+  if (StrKey.isValidMed25519PublicKey(a)) return StrKey.encodeEd25519PublicKey(StrKey.decodeMed25519PublicKey(a).subarray(0, 32));
+}
+
 export async function check(db: DatabaseSync, input: CheckInput, deps: CheckDeps = {}): Promise<CheckResult> {
   const now = (deps.now ?? (() => new Date()))();
   const raw = input.recipient.trim();
@@ -69,8 +76,9 @@ export async function check(db: DatabaseSync, input: CheckInput, deps: CheckDeps
     }
   }
 
-  const sender = input.sender?.trim();
-  if (sender && StrKey.isValidEd25519PublicKey(sender)) {
+  // Callers reject a sender that is not an address (400), so one that gets here is used or absent.
+  const sender = input.sender ? accountOf(input.sender) : undefined;
+  if (sender) {
     const horizonUrl = deps.horizonUrl ?? 'https://horizon.stellar.org';
     const poisoning = deps.poisoning ?? ((s, r) => checkPoisoning(horizonUrl, s, r));
     const finding = await poisoning(sender, recipient).catch(() => null);

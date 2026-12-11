@@ -11,7 +11,7 @@
         "summary": "Check one recipient address",
         "parameters": [
           { "name": "recipient", "in": "query", "required": true, "schema": { "type": "string", "maxLength": 256 }, "description": "G… or M… address" },
-          { "name": "sender", "in": "query", "schema": { "type": "string", "maxLength": 256 }, "description": "Sender G… address; enables lookalike detection" },
+          { "name": "sender", "in": "query", "schema": { "type": "string", "maxLength": 256 }, "description": "Sender G… or M… address; enables lookalike detection. Any other value is a 400." },
           { "name": "expected_domain", "in": "query", "schema": { "type": "string", "maxLength": 253 } }
         ],
         "responses": {

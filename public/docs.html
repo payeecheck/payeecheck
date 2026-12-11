@@ -28,7 +28,7 @@ Machine-readable spec: <a href="/openapi.json">/openapi.json</a>. No API key nee
 </ul>
 
 <h2 id="check">GET /v1/check</h2>
-<p>Query parameters: <code>recipient</code> (required, G… or M…), <code>sender</code> (optional, your G… address; enables lookalike detection against your payment history), <code>expected_domain</code> (optional).</p>
+<p>Query parameters: <code>recipient</code> (required, G… or M…), <code>sender</code> (optional, your G… or M… address; enables lookalike detection against your payment history; any other value is a 400 rather than a silently skipped check), <code>expected_domain</code> (optional).</p>
 <pre>curl 'https://$HOST/v1/check?recipient=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN'</pre>
 <pre>{
   "recipient": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",

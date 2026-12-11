@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import { Keypair, Networks, Transaction } from '@stellar/stellar-sdk';
-import { check, type CheckDeps, type CheckInput } from './check.js';
+import { accountOf, check, type CheckDeps, type CheckInput } from './check.js';
 import { listDirectory } from './directory.js';
 import { badRequest, clientIp, field, HttpError, rateLimiter, readBody, readJsonObject, sendError, sendFile, sendJson } from './http.js';
 import { logger } from './logger.js';
@@ -92,6 +92,12 @@ function validateRows(rows: CheckInput[]): CheckInput[] {
   }));
 }
 
+// A sender that is given but is not an address would silently turn the lookalike check off.
+function checkSender(sender: string | undefined): string | undefined {
+  if (sender !== undefined && sender.trim() && !accountOf(sender)) throw badRequest('sender must be a Stellar G… or M… address');
+  return sender;
+}
+
 function rateClass(path: string, url: URL): [string, number] | null {
   if (path.startsWith('/v1/register/')) return ['register', 10];
   if (path.startsWith('/v1/') || (path === '/' && url.searchParams.has('address'))) return ['api', 60];
@@ -172,7 +178,7 @@ export function createServer(deps: ServerDeps): Server {
       const q = url.searchParams;
       const input = {
         recipient: field(q.get('recipient'), 'recipient', { required: true })!,
-        sender: field(q.get('sender'), 'sender'),
+        sender: checkSender(field(q.get('sender'), 'sender')),
         expected_domain: field(q.get('expected_domain'), 'expected_domain', { max: 253 }),
       };
       sendJson(res, 200, await check(db, input, checkDeps()));
@@ -189,6 +195,7 @@ export function createServer(deps: ServerDeps): Server {
         sender = field(body.sender, 'sender') ?? sender;
         rows = parseJsonRecipients(body.recipients);
       }
+      checkSender(sender);
       const d = checkDeps();
       const results = await Promise.all(validateRows(rows).map((r) => check(db, { ...r, sender }, d)));
       sendJson(res, 200, results);
@@ -243,9 +250,10 @@ export function createServer(deps: ServerDeps): Server {
     'GET /': async ({ res, url }) => {
       const address = url.searchParams.get('address')?.trim() || undefined;
       const sender = url.searchParams.get('sender')?.trim() || undefined;
-      const result = address ? await check(db, { recipient: address, sender }, checkDeps()) : undefined;
+      const senderInvalid = !!sender && !accountOf(sender);
+      const result = address ? await check(db, { recipient: address, sender: senderInvalid ? undefined : sender }, checkDeps()) : undefined;
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(renderLookupPage({ address, sender, result }));
+      res.end(renderLookupPage({ address, sender, senderInvalid, result }));
     },
   };
 

@@ -3,7 +3,7 @@ import { request } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
-import { Keypair, Networks, Transaction } from '@stellar/stellar-sdk';
+import { Account, Keypair, MuxedAccount, Networks, Transaction } from '@stellar/stellar-sdk';
 import type { CheckResult } from './check.js';
 import { rateLimiter } from './http.js';
 import { createServer, parseCsv, type ServerDeps } from './server.js';
@@ -480,4 +480,23 @@ test('19 HEAD works wherever GET does; a wrong method on a known route is 405 wi
   assert.equal(((await wrong.json()) as { error: { code: string } }).error.code, 'method_not_allowed');
   assert.equal((await fetch(`${base}/healthz`, { method: 'DELETE' })).headers.get('allow'), 'GET, HEAD');
   assert.equal((await fetch(`${base}/nope`)).status, 404);
+});
+
+test('20 a muxed sender is decoded for the lookalike check; a garbage sender is a 400, not a skipped check', async (t) => {
+  const sender = Keypair.random().publicKey();
+  const seen: string[] = [];
+  const { base, post } = await start(t, { poisoningFor: async (s) => (seen.push(s), () => null) });
+  const muxed = new MuxedAccount(new Account(sender, '0'), '42').accountId();
+  assert.equal((await fetch(`${base}/v1/check?recipient=${Keypair.random().publicKey()}&sender=${muxed}`)).status, 200);
+  assert.deepEqual(seen, [sender]);
+
+  for (const res of [
+    await fetch(`${base}/v1/check?recipient=GABC&sender=garbage`),
+    await post('/v1/check/batch?sender=garbage', 'GABC', 'text/csv'),
+    await post('/v1/check/batch', { sender: 'garbage', recipients: ['GABC'] }),
+  ]) {
+    assert.equal(res.status, 400);
+  }
+  const page = await (await fetch(`${base}/?address=GABC&sender=garbage`)).text();
+  assert.match(page, /lookalike check did not run/);
 });
