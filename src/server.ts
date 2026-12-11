@@ -233,8 +233,16 @@ export function createServer(deps: ServerDeps): Server {
   return createHttpServer(async (req, res) => {
     const started = performance.now();
     const reqLog = log.child({ req_id: randomUUID() });
-    const url = new URL(req.url ?? '/', 'http://localhost');
     const method = req.method ?? 'GET';
+    // A request-target URL cannot parse (e.g. "//[") must get a 400, not an unhandled rejection that exits the process.
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', 'http://localhost');
+    } catch {
+      res.on('close', () => reqLog.info({ event: 'http.request', method, route: 'unmatched', status: res.statusCode }, 'request served'));
+      sendError(res, badRequest('invalid request target'));
+      return;
+    }
     const route = url.pathname.startsWith('/static/')
       ? '/static/*'
       : routes[`${method} ${url.pathname}`] || CORS_PATHS.has(url.pathname)

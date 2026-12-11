@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { Keypair, Networks, Transaction } from '@stellar/stellar-sdk';
@@ -359,4 +359,18 @@ test('14 /docs and /openapi.json are served', async (t) => {
   const spec = (await (await fetch(`${base}/openapi.json`)).json()) as { openapi: string; paths: Record<string, unknown> };
   assert.equal(spec.openapi, '3.1.0');
   assert.ok(spec.paths['/v1/check/batch']);
+});
+
+test('15 an unparseable request target gets 400 and the server keeps serving', async (t) => {
+  const { base } = await start(t);
+  const { port } = new URL(base);
+  for (const target of ['//[', 'http://[', 'http://a:b@/', '//[::1]x']) {
+    const reply = await new Promise<string>((resolve, reject) => {
+      const socket = connect(Number(port), '127.0.0.1', () => socket.end(`GET ${target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`));
+      let data = '';
+      socket.on('data', (d) => (data += d)).on('end', () => resolve(data)).on('error', reject);
+    });
+    assert.match(reply, /^HTTP\/1\.1 400 /, target);
+  }
+  assert.equal((await fetch(`${base}/healthz`)).status, 200);
 });
