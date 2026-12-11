@@ -58,7 +58,7 @@ Machine-readable spec: <a href="/openapi.json">/openapi.json</a>. No API key nee
 <pre>curl -X POST 'https://$HOST/v1/check/batch' \
   -H 'content-type: application/json' \
   -d '{"sender":"GSENDER…","recipients":["GA5Z…KZVN",{"recipient":"GB3K…","expected_domain":"circle.com"}]}'</pre>
-<p>CSV body: columns <code>recipient[,expected_domain]</code>, header row optional. Pass the sender as a query parameter.</p>
+<p>CSV body (<code>text/csv</code> or <code>application/csv</code>, RFC 4180 quoting): columns <code>recipient[,expected_domain]</code>, further columns ignored. The header row is optional; a first row whose first cell is <code>recipient</code>, <code>address</code>, <code>account</code>, <code>destination</code> or <code>wallet</code> is treated as the header. Pass the sender as a query parameter.</p>
 <pre>curl -X POST 'https://$HOST/v1/check/batch?sender=GSENDER…' \
   -H 'content-type: text/csv' --data-binary @payout.csv</pre>
 <pre>[

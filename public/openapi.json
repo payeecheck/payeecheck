@@ -54,7 +54,10 @@
               }
             },
             "text/csv": {
-              "schema": { "type": "string", "description": "Columns recipient[,expected_domain]; header row optional" }
+              "schema": { "type": "string", "description": "Columns recipient[,expected_domain], RFC 4180 quoting, extra columns ignored. Header row optional: a first row starting with recipient, address, account, destination or wallet is skipped." }
+            },
+            "application/csv": {
+              "schema": { "type": "string", "description": "Same as text/csv" }
             }
           }
         },

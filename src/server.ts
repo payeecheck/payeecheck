@@ -48,13 +48,32 @@ interface Ctx {
 
 type Handler = (ctx: Ctx) => Promise<void> | void;
 
-function parseCsv(body: string): CheckInput[] {
-  const rows = body
-    .split(/\r?\n/)
-    .map((line) => line.split(',').map((cell) => cell.trim().replace(/^"(.*)"$/, '$1')))
-    .filter((cells) => cells.some(Boolean));
-  if (rows[0]?.[0].toLowerCase() === 'recipient') rows.shift();
-  return rows.map(([recipient, expected_domain]) => ({ recipient, expected_domain }));
+// RFC 4180: quoted cells may hold commas, newlines and "" for a quote. Payout exports name the first
+// column in different ways, so a first row starting with one of HEADER_NAMES is a header.
+const HEADER_NAMES = new Set(['recipient', 'address', 'account', 'destination', 'wallet']);
+
+export function parseCsv(body: string): CheckInput[] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (quoted) {
+      if (c === '"' && body[i + 1] === '"') (cell += '"'), i++;
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') row.push(cell), (cell = '');
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && body[i + 1] === '\n') i++;
+      rows.push([...row, cell]), (row = []), (cell = '');
+    } else cell += c;
+  }
+  rows.push([...row, cell]);
+  const cells = rows.map((r) => r.map((x) => x.trim())).filter((r) => r.some(Boolean));
+  if (HEADER_NAMES.has(cells[0]?.[0].replace(/^\uFEFF/, '').toLowerCase())) cells.shift();
+  return cells.map(([recipient, expected_domain]) => ({ recipient, expected_domain: expected_domain || undefined }));
 }
 
 function parseJsonRecipients(value: unknown): CheckInput[] {
@@ -160,7 +179,7 @@ export function createServer(deps: ServerDeps): Server {
     },
 
     'POST /v1/check/batch': async ({ req, res, url }) => {
-      const isCsv = (req.headers['content-type'] ?? '').toLowerCase().startsWith('text/csv');
+      const isCsv = /^(text|application)\/csv\b/i.test(req.headers['content-type'] ?? '');
       let sender = field(url.searchParams.get('sender'), 'sender');
       let rows: CheckInput[];
       if (isCsv) {

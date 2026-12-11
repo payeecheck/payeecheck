@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { Keypair, Networks, Transaction } from '@stellar/stellar-sdk';
 import type { CheckResult } from './check.js';
 import { rateLimiter } from './http.js';
-import { createServer, type ServerDeps } from './server.js';
+import { createServer, parseCsv, type ServerDeps } from './server.js';
 import { openStore, upsertEntries } from './store.js';
 import { isPrivateAddress, type HostResolver } from './toml-fetch.js';
 
@@ -442,4 +442,27 @@ test('17 an address registered under a new domain is recently_changed for 30 day
   assert.deepEqual(await reasons(), ['recently_changed']);
   clock += 31 * 86_400_000;
   assert.deepEqual(await reasons(), []);
+});
+
+test('18 parseCsv follows RFC 4180 and recognises common header names', () => {
+  assert.deepEqual(parseCsv('recipient,expected_domain\r\nGA,circle.com\r\n\r\nGB\n'), [
+    { recipient: 'GA', expected_domain: 'circle.com' },
+    { recipient: 'GB', expected_domain: undefined },
+  ]);
+  for (const header of ['address,domain', '﻿Recipient', 'Destination,expected', 'wallet']) {
+    assert.deepEqual(parseCsv(`${header}\nGA`).map((r) => r.recipient), ['GA'], header);
+  }
+  assert.deepEqual(parseCsv('GA,"circle.com, Inc"\nGB,"a""b.com"\nGC,"two\nlines"'), [
+    { recipient: 'GA', expected_domain: 'circle.com, Inc' },
+    { recipient: 'GB', expected_domain: 'a"b.com' },
+    { recipient: 'GC', expected_domain: 'two\nlines' },
+  ]);
+  assert.deepEqual(parseCsv(' GA , circle.com ,extra'), [{ recipient: 'GA', expected_domain: 'circle.com' }]);
+});
+
+test('18b application/csv is read as CSV', async (t) => {
+  const { post } = await start(t);
+  const res = await post('/v1/check/batch', 'recipient\nGABC\n', 'application/csv');
+  assert.equal(res.status, 200);
+  assert.equal(((await res.json()) as unknown[]).length, 1);
 });
